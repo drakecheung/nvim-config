@@ -13,7 +13,7 @@
 
 ---
 
-## 1. 升級後必做（每一步都會靜默失敗）
+## 升級後必做（每一步都會靜默失敗）
 
 依序執行，跳過任一步都不會報錯，只會在之後某個時刻以奇怪症狀出現。
 
@@ -21,18 +21,18 @@
    ```bash
    npm install -g tree-sitter-cli --prefix ~/.local   # 確認 ~/.local/bin 在 PATH
    ```
-2. **重建全部 parser**：`:TSUpdate`（若 plugin 先更新了 query 而 parser 沒重建，見 §2.3 第四個陷阱）
-3. **掃棄用 API**：`:checkhealth vim.deprecated` → 對照 §2
+2. **重建全部 parser**：`:TSUpdate`（若 plugin 先更新了 query 而 parser 沒重建，見 #nvim-treesitter `main` 分支：`configs` 模組已消失（靜默失效） 的「第四個陷阱」）
+3. **掃棄用 API**：`:checkhealth vim.deprecated` → 對照 #nvim 0.12 遷移
 4. **重啟 nvim**，確認零 startup error
-5. **改了 tmux binding 就重載 tmux** → §3.3
+5. **改了 tmux binding 就重載 tmux** → #設定重載與 binding 的兩個硬要求
 6. **跑 `bin/deps-audit`**（唯讀）：確認 plugin 未落後（標 `needs fetch` 者要先 `git fetch` 才能判定）、config `require` 的模組全部解析成功、npm 安裝樹與 `package-lock.json` 一致
 7. **跑 `bin/config-audit`**（唯讀）：確認沒有絕對家目錄路徑、overlay 載入線仍在檔尾、overlay 載得起來、`install.sh` 沒有「存在才做」的目錄守衛、tmux 重載有 server 守衛
 
-## 2. nvim 0.12 遷移
+## nvim 0.12 遷移
 
 **總原則：加 alias，不要改 plugin 原始碼。** plugin 的改動會被 `:PackerSync` 抹掉。
 
-### 2.1 棄用 API 對照表（唯一一份，其他處只指向本節）
+### 棄用 API 對照表（唯一一份，其他處只指向本節）
 
 放在 `vimrc.lua` 頂部：
 
@@ -45,13 +45,13 @@ vim.tbl_flatten = function(t) return vim.iter(t):flatten():totable() end
 |---|---|
 | `vim.tbl_islist(t)` | `vim.islist(t)` |
 | `vim.tbl_flatten(t)` | `vim.iter(t):flatten():totable()` |
-| `vim.lsp.with(h, opts)` | 手寫 wrapper → §2.2 |
-| `nvim-treesitter.ts_utils` | 內建 `vim.treesitter.*` → §2.2 |
+| `vim.lsp.with(h, opts)` | 手寫 wrapper → #LSP 專屬細節 |
+| `nvim-treesitter.ts_utils` | 內建 `vim.treesitter.*` → #LSP 專屬細節 |
 | `require('vim.highlight').on_yank(opts)` | `vim.hl.on_yank(opts)` |
 
 **為什麼用 alias 而非逐個改 caller**：packer、bufferline、nvim-cmp、plenary、schemastore 都還在呼叫 `vim.tbl_islist`；改 caller 既脆弱又會被下次 `:PackerSync` 清掉，一行 alias 一次性解決。
 
-### 2.2 LSP 專屬細節
+### LSP 專屬細節
 
 - `vim.lsp.with()` 已棄用；替代**不是** `vim.lsp.config()`（那是設定 server 用的），而是手寫 wrapper：
   ```lua
@@ -63,7 +63,7 @@ vim.tbl_flatten = function(t) return vim.iter(t):flatten():totable() end
 - `ts_utils` 移除：`ts.get_node_at_cursor()` → `vim.treesitter.get_node({ bufnr = 0 })`，但它在 0.12 **可能回 nil**；較穩的是 `root:named_descendant_for_range(row-1, col, row-1, col)`。`ts.get_node_text(node)` → `vim.treesitter.get_node_text(node, bufnr)`。
 - capabilities 用 `require("cmp_nvim_lsp").default_capabilities()`，傳進 `vim.lsp.config()`。
 
-### 2.3 nvim-treesitter `main` 分支：`configs` 模組已消失（靜默失效）
+### nvim-treesitter `main` 分支：`configs` 模組已消失（靜默失效）
 
 **症狀**：啟動零錯誤，但 `.js`／`.py` **完全沒有 tree-sitter 高亮**，indent 也沒套用。畫面上仍有顏色（Vim regex syntax），所以看不出來。
 
@@ -121,7 +121,7 @@ vim.api.nvim_create_autocmd("FileType", {           -- ③ 高亮 ＋ indent 自
 
 **`stdpath('data')/site/` 三個目錄各司其職**：`site/parser/` 放 grammar（nvim 從 `rtp/parser/<lang>.so` 載入；nvim-treesitter `main` 刻意編到這裡，與 plugin 解耦，plugin 更新不會弄掉 parser）；`site/parser-info/*.revision` 是 `:TSUpdate` 判斷「要不要重編」的版本記錄；`site/queries/<lang>` 若是指回 `<plugin>/runtime/queries/<lang>` 的 **symlink**，內容與 plugin 完全相同 → 冗餘、無漂移、可留。
 
-### 2.4 packer 的兩個非互動陷阱
+### packer 的兩個非互動陷阱
 
 **① `:PackerClean`／`:PackerSync` 的移除步驟會走 `vim.fn.confirm`** —— 非互動（headless、腳本）下拿不到回答就**直接跳過**：指令回報成功、輸出乾淨，但 plugin 目錄還在，`packer_compiled.lua` 也還引用它。
 
@@ -142,9 +142,9 @@ grep -c '<plugin>' ~/.config/nvim/plugin/packer_compiled.lua    # 應為 0
 
 > `packer_compiled.lua` 住 `~/.config/nvim/plugin/`（**不在本 repo**；`~/.config/nvim` 只有 `init.lua`／`lua`／`ftdetect`／`ftplugin`／`snippets`／`syntax` 是指向 repo 的 symlink，`local.lua`／`plugin`／`tmp` 是本機真檔）。
 
-## 3. tmux 3.8
+## tmux 3.8
 
-### 3.1 `theme` 選項造成「偏白」
+### `theme` 選項造成「偏白」
 
 **症狀**：升 3.8 後，未被 config 顯式指定的顏色變偏白（最明顯是 popup 與 display-panes 邊框）。
 
@@ -158,7 +158,7 @@ grep -c '<plugin>' ~/.config/nvim/plugin/packer_compiled.lua    # 應為 0
 
 **本 repo 現值**：`set -s theme dark` ＋ `dark-theme-black=colour232`、`dark-theme-dark-grey=colour238`、`dark-theme-light-grey=colour250`、`dark-theme-white=colour255`。
 
-### 3.2 `display-panes` 由 overlay 變成 per-pane mode
+### `display-panes` 由 overlay 變成 per-pane mode
 
 3.8 的 commit `1a02c9957c` 把 display-panes 從 overlay 改成 **panes-mode**：**不想用 mode 就等於不能用這個指令**。
 
@@ -178,7 +178,7 @@ grep -c '<plugin>' ~/.config/nvim/plugin/packer_compiled.lua    # 應為 0
 
 **原始碼位置**：實作在 `window-panes.c`（3.8 已刪 `cmd-display-panes.c`）。`window_panes_init` 把 `data->screen` 初始化成**目標 pane 的尺寸**；不給 `-Z` 時呼叫 `window_zoom(wp)`（原佈局存進 `saved_layout_root`）；pane 變大後由 `window_panes_resize()` 把畫布 resize 成整個 window，才能 1:1 重畫全部 pane。
 
-### 3.3 設定重載與 binding 的兩個硬要求
+### 設定重載與 binding 的兩個硬要求
 
 tmux server 把 config 留在記憶體 → 改 `tmux.conf` 必須 `source-file` 才生效。
 
@@ -222,11 +222,11 @@ run-shell 'tmux source-file -q "$HOME/.tmux.local.conf"'
 
 配套兩個已量測的性質：① `-q` **只吞「檔案不存在」**，overlay 內壞行仍 `rc=1` 且印 `invalid option`（不會靜默）；② `run-shell` 在 config 解析**之後**才執行 → overlay 能覆寫前面的 `set`，但**不能移除**已綁的鍵（`source-file` 只加不減）。
 
-## 4. 按鍵傳遞（terminal → tmux → pane）
+## 按鍵傳遞（terminal → tmux → pane）
 
 > 本節只記本 repo 的實作值（設定行、位元組、腳本名）；跨案原理（四層與重編碼、二分定位）→ opencode-config 的 `playbooks/gotchas.md` 的 `## tmux`。
 
-### 4.1 `Ctrl+Shift+L` → opencode reset-session
+### `Ctrl+Shift+L` → opencode reset-session
 
 **症狀**：在 opencode pane 按 `Ctrl+Shift+L`，得到**普通新 session**，不是 reset-session。
 
@@ -254,7 +254,7 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 
 > `extended-keys-format` 預設**實測為 `xterm`**（`^[[27;6;108~`），不是 opencode 認得的 csi-u —— 用 `always` 還得額外改 format。
 
-### 4.2 鍵位分工：為什麼是這幾顆鍵（三層歸屬）
+### 鍵位分工：為什麼是這幾顆鍵（三層歸屬）
 
 分工原則：**一個動作只由一層持有** —— terminal（Ghostty）／multiplexer（tmux）／app（opencode）。
 跨層轉譯（terminal 編碼 → tmux 直通 → app 解讀）只在必要時做，且**只在最外層做一次**。
@@ -266,7 +266,7 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 | opencode agent 循環 | `tab`／`shift+tab` | opencode（`cli.json` 的 `agent.cycle`；還原 V1 手感） |
 | 開新 session | `ctrl+l` | opencode（`cli.json` 的 `session.new`） |
 | 關閉 session tab／離開 | `ctrl+q`（關 tab）／`ctrl+c`（輸入框空時離開） | opencode（`cli.json` 的 `session.tab.close`／`app.exit`；關掉最後一個 tab 不會離開） |
-| opencode 重置（開新 session ＋ 重載） | `ctrl+shift+l` | 見 §4.1 |
+| opencode 重置（開新 session ＋ 重載） | `ctrl+shift+l` | 見 #`Ctrl+Shift+L` → opencode reset-session |
 | opencode 重置（送不出 shift 的終端） | `ctrl+alt+l` | tmux（`tmux.conf` 的 `M-C-l`：焦點是 opencode 時灌同一串 CSI-u，否則送 `ESC` ＋ `0x0c`）。沒有 kitty 協議的終端（Crostini／vshd）裡 `ctrl+shift+l` 與 `ctrl+l` 同為 `0x0c`，故留這顆可辨識的替代入口；binding 以 `list-keys` 驗證已註冊，端到端按鍵未實測 |
 | opencode 服務重啟 | `ctrl+shift+\``（主力，需 Ghostty）／`ctrl+\`（備案，跨終端） | 前者：Ghostty 的 `text:\x1c` 改送 `0x1c` 位元組（Crostini 等無 Ghostty 的機器不可用）；後者：`0x1c` legacy → tmux 直通 → opencode（2026-10-27 本機與 Crostini 皆實測有效）。兩者都收在 `cli.json` 的 `service.restart`；`ctrl+space`／`ctrl+\`` 不可用 |
 
@@ -301,9 +301,9 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 但**指向不存在的檔案時靜默略過**（`rc=0`、零輸出）——所以「沒報錯」不代表 overlay 載入了，
 判準只有 `ghostty +list-keybinds` 出現該 overlay 的鍵。
 
-## 5. 腳本與 UI
+## 腳本與 UI
 
-### 5.1 多層 script 除錯：每層獨立輸出
+### 多層 script 除錯：每層獨立輸出
 
 一條按鍵可能穿過 `nvim keymap → Lua → io.popen → tmux CLI → target pane`，任一層的錯在其他層都看不見（使用者只看到「沒反應」）。**原則：逐層加獨立 debug，不要用當前層的錯誤去猜下一層。** 每層只回答三題：這層到了嗎？收到什麼？傳出什麼？
 
@@ -315,7 +315,7 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 
 **不要一次加滿**：從第一層開始，確認通了再往下一層。
 
-### 5.2 pane 偵測用 marker，不用順序
+### pane 偵測用 marker，不用順序
 
 > 範圍：**只限 nvim → tmux 的 `console_ctl` 層**（marker `leftpane`）。鍵位 toggle 用的是另一套（`bin/tmux-panes.sh` 的 `left-<type>` ＋ `pane_left` 幾何）→ opencode-config 的 `playbooks/gotchas.md` 的 `## tmux` 分節（「pane 繼承 tmux server 的環境；pane 分類不能用子字串」）。
 
@@ -328,7 +328,7 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 
 **三分支**：工具已在 → 關掉它；無 marker pane → `splitw -dh`；marker pane 是另一個工具 → `splitw -dv -t "<paneId>"` 再關掉舊的。
 
-### 5.3 `fzf-tmux-popup` 的引號地雷
+### `fzf-tmux-popup` 的引號地雷
 
 **症狀**：popup 一閃即關。**根因**：`opts=$(printf "%q " "${args[@]}")` ＋ 之後**未加引號展開** `"$fzf" $opts` → `%q` 插入的 `\` 不會被移除 → CLI args 含 `#`（hex 色）或空白時，fzf 收到 `bg+:\#1a5f68` → `invalid color specification` → 秒退。（實測：`--color='bg+:\#1a5f68'` exit 2；`bg+:#1a5f68` exit 0。）
 
@@ -346,7 +346,7 @@ export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-
 
 tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhite`；可覆寫通道 `FZF_PTR`（pointer）、`FZF_SELBG`（highlight 底）。
 
-### 5.4 pane pointer／icon 選字：三個判準
+### pane pointer／icon 選字：三個判準
 
 1. **UCD `EastAsianWidth.txt`**：`N`=1 格、`W`=2 格、`A`=模糊（依終端）。
 2. **tmux 實測佔格**（游標欄法，**必須有對照組**）：`printf 'XX<glyph>'; tmux display -p '#{cursor_x}'` → 欄位 − 2 = 佔格數；用 `x`(1)、`世`(2) 驗證方法有效。
@@ -358,7 +358,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **實測（皆 1 格）**：`➤` U+27A4、`⮞` U+2B9E、`⮚` U+2B9A、`🢖` U+1F896、`🡆` U+1F846、`➜` U+279C 皆 EAW=N；`▶` U+25B6、`▌` U+258C 為 A（模糊），但 tmux 實測仍判 1 格。
 
-### 5.5 Hererocks／LuaRocks：整條鏈不需要，直接拆掉
+### Hererocks／LuaRocks：整條鏈不需要，直接拆掉
 
 **症狀**：`:PackerSync` 每次都停在 `luarocks-hererocks` 任務（"cannot update"），nvim 本身正常。
 
@@ -372,7 +372,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **若哪天真的要 rock**：`hererocks.py -j 2.1 -r latest <dir>`（只 pin major.minor）；並注意 `stdpath('cache')` 由 `XDG_CACHE_HOME` 決定，本機是 `~/.cache/AppImage-Cache`（不是 `~/.cache/nvim`）。
 
-### 5.6 `nvim-uid`：ueberzug 已死 → chafa；puppeteer 26 → Node ≥ 22.12
+### `nvim-uid`：ueberzug 已死 → chafa；puppeteer 26 → Node ≥ 22.12
 
 **功用**：FIFO 收 `url <...>` → puppeteer 截圖到 `~/.nvim-uid/web.png` → 畫進當前 pane。FIFO 路徑 `/tmp/nvim-uid-<COMPOSE_PROJECT_NAME>.sock`。
 
@@ -394,7 +394,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **同一個渲染器也服務 telescope 的圖片預覽**：`_G.media_files()`（`nvim.d/my/telescope.lua`）用 `chafa` 當 termopen previewer，因此 `telescope-media-files.nvim`（內含 ueberzug wrapper）已不需要。
 
-### 5.7 pane 的環境變數：非互動 shell 與 direnv 的三個坑
+### pane 的環境變數：非互動 shell 與 direnv 的三個坑
 
 **症狀**：pane 內工具少了 `COMPOSE_PROJECT_NAME`／`COMPOSE_FILE`，`docker compose`／`reboot-dev` 打到別的 stack（或看起來正常、其實打到目錄名 default）。
 
@@ -423,7 +423,7 @@ TMUX="$SOCK,0,0" bash -c 'source bin/tmux-panes.sh; pane_lib::toggle_pane openco
 tmux -L probe list-panes -t @1 -F '#{pane_left}|#{pane_width}'   # 期望 0|79 / 80|120
 ```
 
-### 5.8 主機相依的兩件事：外部工具、家目錄路徑（都會靜默失敗）
+### 主機相依的兩件事：外部工具、家目錄路徑（都會靜默失敗）
 
 **① 呼叫外部工具前先 `executable()` 檢查**：`io.popen("xclip …", "w")` 在工具不存在時**不會回錯**，write 進去的東西直接消失 —— 症狀是「按了貼上沒反應」。
 
@@ -445,17 +445,17 @@ o.directory = state_tmp
 o.undodir = state_tmp
 ```
 
-**通用判準**：設定檔裡只要出現「絕對家目錄路徑」就是換機定時炸彈 —— 用 `$HOME`／`stdpath`／symlink 反推（後者見 §3.3 的 `@nvc_bin`）。`bin/config-audit` 的第 1 項會掃出來（**連本機使用者的路徑也算違規**，因為換 device 一樣壞）。
+**通用判準**：設定檔裡只要出現「絕對家目錄路徑」就是換機定時炸彈 —— 用 `$HOME`／`stdpath`／symlink 反推（後者見 #設定重載與 binding 的兩個硬要求 的 `@nvc_bin`）。`bin/config-audit` 的第 1 項會掃出來（**連本機使用者的路徑也算違規**，因為換 device 一樣壞）。
 
 
-### 5.9 專案選單已有 tmux `Ctrl+S`，不要在 nvim 內重做
+### 專案選單已有 tmux `Ctrl+S`，不要在 nvim 內重做
 
 - **遇到**：想在 nvim 內做「列出所有 repo、選一個開」的 picker（例如把 `telescope-external` 接上 `bin/list-projects`）。
 - **事實**：`tmux.conf` 有 `bind-key -n C-s run "open-project"` —— fzf 彈窗，選中後**新開 tmux window 並切到該 repo**；它的資料來自 `bin/list-projects` 的 cache。
 - **行動**：要開專案就用 `Ctrl+S`。真的要在 nvim 內接清單，就接「沒有其他入口」的來源；不要把 `list-projects` 再接一次 —— 在 nvim 裡選中只會 `:e <目錄>`（看目錄，不會 cd、不開 window），語意比 `open-project` 弱。
 
 
-### 5.10 `install.sh` 的兩個「看起來成功」（目錄守衛與 tmux 重載）
+### `install.sh` 的兩個「看起來成功」（目錄守衛與 tmux 重載）
 
 **症狀**：新機跑完 `install.sh` 印出 `Symlinks done`，但 `~/.config/ghostty/config.ghostty` 不存在；或結尾印 `Reload tmux done`，設定其實沒載入。
 
@@ -468,7 +468,7 @@ o.undodir = state_tmp
 
 **驗法**：以臨時 `HOME`（`~/.config/ghostty` 不存在）跑一次，確認目錄被建立且 `readlink -f` 指回 repo 的 `ghostty.conf`；把 `TMUX_TMPDIR` 指向「存在但沒有 server」的目錄跑第二次，確認印出提示而非 `Reload tmux done`。回歸防護：`bin/config-audit` 的第 5、6 項會擋住這兩種寫法回來。
 
-### 5.11 `install.sh` 的 pynvim 門檻驗錯了對象（python 升版後整台安裝被擋）
+### `install.sh` 的 pynvim 門檻驗錯了對象（python 升版後整台安裝被擋）
 
 **症狀**：`:checkhealth provider` 報 `Command error … pynvim-python`（套件留在舊 Python 的 site-packages，console script 的 shebang 卻指向新 Python）；若有人把 pynvim 當硬門檻，`./install.sh` 會在這種機器上直接中止。
 
@@ -484,7 +484,7 @@ o.undodir = state_tmp
 
 **判準**：沒有 pynvim 的機器上 `./install.sh` 仍能完成；`checkhealth provider` 只剩「未安裝」的 warning，不是 ERROR。
 
-## 6. Ghostty 版本升級：noble 的 GTK 門檻與 AppImage 路線
+## Ghostty 版本升級：noble 的 GTK 門檻與 AppImage 路線
 
 **觸發**：想升級 Ghostty、`apt` 說已是最新、或終端打完升級指令後「服務 failed、所有視窗消失」。
 
@@ -541,7 +541,7 @@ dock 顯示通用圖示，**沒有任何錯誤訊息**（`ls` 還看得到 png�
 `~/.cache/AppImage-Cache`（因此各工具 cache 都在那裡，屬正常）；`AppRun.sh` 會把 `$APPDIR/bin`
 前置到 `PATH`（故終端內 `command -v ghostty` 指到 `/tmp/.mount_ghost*/bin/`，腳本內驗證請用絕對路徑）。
 
-## 7. tldr／tealdeer：apt 版抓不到頁庫
+## tldr／tealdeer：apt 版抓不到頁庫
 
 **症狀**：`tldr --update` → `Could not decompress downloaded ZIP archive: invalid Zip archive: Could not find central directory end`。
 
@@ -552,4 +552,4 @@ dock 顯示通用圖示，**沒有任何錯誤訊息**（`ls` 還看得到 png�
 再 `tldr --update`（實測 1.9s、7394 頁）。apt 套件移除，維持單一 owner。
 
 **判準**：`tldr --show-paths` 的 cache 位置取決於 `XDG_CACHE_HOME`；在 Ghostty 開的 shell 內會是
-`~/.cache/AppImage-Cache/tealdeer`（見 §6 ⑩），屬正常。若該目錄被刪，`tldr` 會要求重跑 `--update`。
+`~/.cache/AppImage-Cache/tealdeer`（見 #Ghostty 版本升級：noble 的 GTK 門檻與 AppImage 路線 的 ⑩），屬正常。若該目錄被刪，`tldr` 會要求重跑 `--update`。
