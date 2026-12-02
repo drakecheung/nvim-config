@@ -25,7 +25,7 @@
 3. **掃棄用 API**：`:checkhealth vim.deprecated` → 對照 §2
 4. **重啟 nvim**，確認零 startup error
 5. **改了 tmux binding 就重載 tmux** → §3.3
-6. **跑 `bin/deps-audit`**（唯讀）：確認 plugin 未落後、config `require` 的模組全部解析成功、npm 無漂移
+6. **跑 `bin/deps-audit`**（唯讀）：確認 plugin 未落後（標 `needs fetch` 者要先 `git fetch` 才能判定）、config `require` 的模組全部解析成功、npm 安裝樹與 `package-lock.json` 一致
 7. **跑 `bin/config-audit`**（唯讀）：確認沒有絕對家目錄路徑、overlay 載入線仍在檔尾、overlay 載得起來
 
 ## 2. nvim 0.12 遷移
@@ -444,6 +444,19 @@ o.undodir = state_tmp
 - **事實**：`tmux.conf` 有 `bind-key -n C-s run "open-project"` —— fzf 彈窗，選中後**新開 tmux window 並切到該 repo**；它的資料來自 `bin/list-projects` 的 cache。
 - **行動**：要開專案就用 `Ctrl+S`。真的要在 nvim 內接清單，就接「沒有其他入口」的來源；不要把 `list-projects` 再接一次 —— 在 nvim 裡選中只會 `:e <目錄>`（看目錄，不會 cd、不開 window），語意比 `open-project` 弱。
 
+
+### 5.10 `install.sh` 的兩個「看起來成功」（目錄守衛與 tmux 重載）
+
+**症狀**：新機跑完 `install.sh` 印出 `Symlinks done`，但 `~/.config/ghostty/config.ghostty` 不存在；或結尾印 `Reload tmux done`，設定其實沒載入。
+
+**根因**：
+
+1. 舊寫法 `[ -d ~/.config/ghostty ] && ln -s …` —— ghostty（與 kitty）的設定目錄是**應用首次啟動才建立**，新機沒有目錄 → `&&` 直接短路、跳過連結，而腳本沒有 `set -e`，所以整段仍以成功結束。
+2. 舊寫法在結尾直接 `tmux source-file ~/.tmux.conf` —— `source-file` 需要已啟動的 server；沒有 server 時回 exit 1（`error connecting to … (No such file or directory)`），但下一行照印 `Reload tmux done`。
+
+**行動**：目錄不存在時先 `mkdir -p` 再連結並印一行說明；tmux 載入包進 `tmux info >/dev/null 2>&1` 的條件，沒有 server 時改印「啟動後再跑」的提示。**不要把「存在才做」的守衛加回來** —— 它會把「沒做」偽裝成「成功」，而且沒有任何錯誤訊息。
+
+**驗法**：以臨時 `HOME`（`~/.config/ghostty` 不存在）跑一次，確認目錄被建立且 `readlink -f` 指回 repo 的 `ghostty.conf`；把 `TMUX_TMPDIR` 指向「存在但沒有 server」的目錄跑第二次，確認印出提示而非 `Reload tmux done`。
 
 ## 6. Ghostty 版本升級：noble 的 GTK 門檻與 AppImage 路線
 

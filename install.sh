@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 
 # NOTE: node is required by package.json (puppeteer, svg-term-cli)
-# puppeteer 25 requires node >= 22.12 — older node aborts at runtime, not here.
-if ! which node > /dev/null 2>&1; then
-  echo "node not found, aborting..."
+# puppeteer 25 requires node >= 22.12 — compared here so an old node stops at install time.
+node_ver=$(node -v 2>/dev/null | sed 's/^v//')
+if [ -z "$node_ver" ] || [ "$(printf '22.12\n%s\n' "$node_ver" | sort -V | head -n1)" != "22.12" ]; then
+  echo "需要 node >= 22.12（puppeteer 25），現值 ${node_ver:-未安裝}"
   exit 1
 fi
 
@@ -63,8 +64,14 @@ ln -s `pwd`/ftplugin ~/.config/nvim/ftplugin
 ln -s `pwd`/syntax ~/.config/nvim/syntax
 ln -s `pwd`/snippets ~/.config/nvim/snippets
 ln -s `pwd`/tmux.conf ~/.tmux.conf
-[ -d ~/.config/kitty ] && ln -s `pwd`/kitty.conf ~/.config/kitty/kitty.conf
-[ -d ~/.config/ghostty ] && ln -s `pwd`/ghostty.conf ~/.config/ghostty/config.ghostty
+for app in kitty ghostty; do
+  if [ ! -d ~/.config/$app ]; then
+    mkdir -p ~/.config/$app
+    echo "created ~/.config/$app (it did not exist); linking its config below"
+  fi
+done
+ln -s `pwd`/kitty.conf ~/.config/kitty/kitty.conf
+ln -s `pwd`/ghostty.conf ~/.config/ghostty/config.ghostty
 
 echo "Symlinks done"
 
@@ -75,5 +82,9 @@ if ! which open-project 1>/dev/null 2>&1; then
   echo "RC files Done"
 fi
 
-tmux source-file ~/.tmux.conf
-echo "Reload tmux done"
+if tmux info >/dev/null 2>&1; then
+  tmux source-file ~/.tmux.conf
+  echo "Reload tmux done"
+else
+  echo "提示：tmux 尚未啟動，啟動後執行 tmux source-file ~/.tmux.conf"
+fi

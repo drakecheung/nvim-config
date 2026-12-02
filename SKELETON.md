@@ -78,7 +78,7 @@
 
 | 路徑 | 用途 |
 |---|---|
-| `install.sh` | 安裝入口（symlink 設定檔；`-d` 守衛，未安裝的目標會跳過） |
+| `install.sh` | 安裝入口（symlink 設定檔；kitty／ghostty 目錄不存在時先 `mkdir -p` 再連結；node < 22.12 直接中止） |
 | `tmux.conf` | tmux 設定（鍵位、pane toggle、theme、popup 外觀） |
 | `ghostty.conf` | ghostty 設定（字型鏈、keybind，如 `ctrl+shift+l=csi:108;6u`） |
 | `kitty.conf` | kitty 設定（保留；kitty 未安裝） |
