@@ -34,7 +34,7 @@
 | `SKELETON.md` | 本檔：方法論契約（跨案**骨架**同版；本地增補標記 `❗本 repo 增補`） |
 | `AGENTS.md` | agent 工作規則（引用本檔） |
 | `GOTCHAS.md` | 本 repo 的專案級坑與其行動（「遇到 X 就做 Y」） |
-| `opencode-config` 的 `playbooks/`、`experience/`、`memories/global/design-system/` | 跨專案通則（守／攻／經歷／設計） |
+| `opencode-config` 的 `playbooks/`、`experience/` | 跨專案通則（守／攻／經歷／設計） |
 
 **引用關係（誰指向誰）**：
 
@@ -48,7 +48,7 @@
 
 1. **列改動盤點**：`git status` ＋ `git diff --stat`。
 2. **改動→文件 對齊**：每段改動對應哪個 md 節？（設定行為／坑 → `GOTCHAS.md`；工作規則 → `AGENTS.md`；方法論 → `SKELETON.md`）
-3. **stale 引用掃描**：`grep` 全倉 md，搵已刪／已改／已搬的舊詞（舊腳本名、舊選項名、舊鍵位）。
+3. **stale 引用掃描**：`grep` 全倉 md，找已刪／已改／已搬的舊詞（舊腳本名、舊選項名、舊鍵位）。
 4. **設定／實作一致**：md 寫的設定值要 `grep` 回實際檔案確認（例如 `tmux.conf` 的那一行），不要照抄舊值。
 5. **編號／結構完整**：節號無跳號或重複（`grep '^#'` 看圖）。
 6. **交叉引用無落空**：md 互相提到的節名、檔名、腳本名——逐條確認存在。
@@ -86,7 +86,7 @@
 | `nvim.d/**` | nvim 設定（keymap、autocmd、plugin、LSP、telescope…） |
 | `bin/**` | 膠水腳本（pane toggle、project picker、fzf popup 包裝…） |
 | `bin/config-audit` | 唯讀稽核共享／主機專屬的界線（外來絕對路徑、overlay 載入順序與可載入性、耦合值、`install.sh` 的目錄守衛與 tmux 重載守衛） |
-| `bin/deps-audit` | 唯讀稽核外部相依（plugin 版本落後、config `require` 的模組解析、npm 漂移） |
+| `bin/deps-audit` | 唯讀稽核外部相依（plugin 落後；未 fetch 的物件標 `UNKNOWN`、config `require` 的模組解析、npm 安裝樹與 `package-lock.json` 是否一致） |
 | `bin/ghostty-appimage` | 安裝／更新 Ghostty（下載 AppImage、SHA-1 對帳、寫入 `/usr/local`；`--check`、`--uninstall`） |
 | `README.ln` | 使用者向說明（鍵位表、環境安裝步驟） |
 
@@ -100,7 +100,7 @@
 |---|---|
 | **`GOTCHAS.md`** | **本 repo 的專案級坑與行動**（repo 專屬；由 `AGENTS.md` 引用） |
 | `nvim.d/my/**`、`snippets/`、`syntax/`、`ftplugin/`、`ftdetect/` | 個人 nvim 內容 |
-| `.serena/**`、`node_modules/` | 工具產物（由 `~/.gitignore_global` 與 repo `.gitignore` 擋） |
+| `.serena/**`、`node_modules/` | 工具產物（由 repo `.gitignore` 擋；`~/.gitignore_global` 另有全域規則） |
 
 ### 已知坑（三層歸屬）
 

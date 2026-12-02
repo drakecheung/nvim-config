@@ -9,7 +9,7 @@
 - 改 `bin/**` 腳本，或接到「按了沒反應／顏色變怪／popup 一閃即關／pane 叫錯」的回報
 
 > **規則本體在 `AGENTS.md`**；本檔只放「坑與其行動」，不重述規則。
-> **跨專案通則不在這裡** —— 它們住 opencode-config 的 `playbooks/gotchas.md`（跨案坑）與 `playbooks/shortcuts.md`（有前提的繞道；報告格式見其 `## reporting` 分節），設計理念住 `memories/global/design-system/`。
+> **跨專案通則不在這裡** —— 它們住 opencode-config 的 `playbooks/gotchas.md`（跨案坑）與 `playbooks/shortcuts.md`（有前提的繞道；報告格式見其 `## reporting` 分節），設計理念與守則住 `playbooks/design-language.md` 與 `playbooks/design-framework.md`。
 
 ---
 
@@ -21,7 +21,7 @@
    ```bash
    npm install -g tree-sitter-cli --prefix ~/.local   # 確認 ~/.local/bin 在 PATH
    ```
-2. **重建全部 parser**：`:TSUpdate`
+2. **重建全部 parser**：`:TSUpdate`（若 plugin 先更新了 query 而 parser 沒重建，見 §2.3 第四個陷阱）
 3. **掃棄用 API**：`:checkhealth vim.deprecated` → 對照 §2
 4. **重啟 nvim**，確認零 startup error
 5. **改了 tmux binding 就重載 tmux** → §3.3
@@ -140,7 +140,7 @@ grep -c '<plugin>' ~/.config/nvim/plugin/packer_compiled.lua    # 應為 0
 
 **② `:PackerCompile` 是非同步寫檔** —— `nvim --headless +PackerCompile +qa` 會在寫入前就退出，`packer_compiled.lua` 的 mtime 不變，看起來像「沒生效」。一律用上面的 `-c 'PackerCompile' -c 'sleep 3'` 形式，並以 **mtime ＋ `grep -c`** 驗證，不要看指令有沒有報錯。
 
-> `packer_compiled.lua` 住 `~/.config/nvim/plugin/`（**不在本 repo**，`~/.config/nvim` 只有 `init.lua`／`lua` 等是指向 repo 的 symlink）。
+> `packer_compiled.lua` 住 `~/.config/nvim/plugin/`（**不在本 repo**；`~/.config/nvim` 只有 `init.lua`／`lua`／`ftdetect`／`ftplugin`／`snippets`／`syntax` 是指向 repo 的 symlink，`local.lua`／`plugin`／`tmp` 是本機真檔）。
 
 ## 3. tmux 3.8
 
@@ -199,7 +199,7 @@ tmux server 把 config 留在記憶體 → 改 `tmux.conf` 必須 `source-file` 
    # 脆弱：bind-key -n C-o run-shell "toggle-opencode"
    bind-key -n C-o run-shell "#{@nvc_bin}/toggle-opencode '#{window_id}'"
    ```
-   `@nvc_bin` 由 `tmux.conf` 開頭一段 `run-shell` 從 `~/.tmux.conf` 的 symlink 反推 repo 路徑，找不到就以 `bin/toggle-opencode` 可執行為標記，依序試 `$HOME/drake/nvim-config`、`$HOME/drakecheung/nvim-config`、`$HOME/nvim-config` 三個既有佈局 —— 換機器不必改檔。實測：拋棄式 server 載入後 `show-options -gv @nvc_bin` 得到該 repo 的 `bin`。
+   `@nvc_bin` 由 `tmux.conf` 開頭一段 `run-shell` 先從 `~/.tmux.conf` 的 symlink 反推 repo 目錄，再依序 fallback `$HOME/drake/nvim-config`、`$HOME/drakecheung/nvim-config`、`$HOME/nvim-config`；每一站都以 `bin/toggle-opencode` 可執行為命中標記 —— 換機器不必改檔。實測：拋棄式 server 載入後 `show-options -gv @nvc_bin` 得到該 repo 的 `bin`。
 2. **`'#{window_id}'` 是必要參數，不是裝飾**。沒有 target 時，toggle 內部的 `tmux display-message -p '#{window_id}'` 會對到「最活躍 client」→ 可能讀到別的 session 的 window → stash/restore 指錯 void session。
 
 **查 binding**：`tmux list-keys | grep C-o`。❗ `list-keys` **沒有 `-n` 旗標**（tmux 3.7b 會回 `unknown flag`）。
@@ -262,10 +262,10 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 | 動作 | 鍵 | 由哪一層持有（檔案） |
 |---|---|---|
 | Ghostty 自己的 tab 切換 | `ctrl+shift+←/→` | Ghostty（`ghostty.conf` 的 `next_tab`／`previous_tab`，**明確寫出**不靠預設） |
-| opencode session tab 切換 | `alt+↑`／`alt+↓`（內建）＋ `alt+←`／`alt+→`（追加） | opencode（`cli.json` 的 `session.tab.previous`／`next`；終端與 tmux 都直通，不需任何改寫） |
+| opencode session tab 切換 | `alt+↑`／`alt+↓`（內建）＋ `alt+←`／`alt+→`／`alt+j`／`alt+k` | opencode（`cli.json` 的 `session.tab.previous`／`next`；終端與 tmux 都直通，不需任何改寫） |
 | opencode agent 循環 | `tab`／`shift+tab` | opencode（`cli.json` 的 `agent.cycle`；還原 V1 手感） |
 | 開新 session | `ctrl+l` | opencode（`cli.json` 的 `session.new`） |
-| 離開 opencode | `ctrl+q` | opencode（`cli.json` 的 `app.exit`；原含 `ctrl+c`／`ctrl+w`／`<leader>q`） |
+| 關閉 session tab／離開 | `ctrl+q`（關 tab）／`ctrl+c`（輸入框空時離開） | opencode（`cli.json` 的 `session.tab.close`／`app.exit`；關掉最後一個 tab 不會離開） |
 | opencode 重置（開新 session ＋ 重載） | `ctrl+shift+l` | 見 §4.1 |
 | opencode 重置（送不出 shift 的終端） | `ctrl+alt+l` | tmux（`tmux.conf` 的 `M-C-l`：焦點是 opencode 時灌同一串 CSI-u，否則送 `ESC` ＋ `0x0c`）。沒有 kitty 協議的終端（Crostini／vshd）裡 `ctrl+shift+l` 與 `ctrl+l` 同為 `0x0c`，故留這顆可辨識的替代入口；binding 以 `list-keys` 驗證已註冊，端到端按鍵未實測 |
 | opencode 服務重啟 | `ctrl+shift+\``（主力，需 Ghostty）／`ctrl+\`（備案，跨終端） | 前者：Ghostty 的 `text:\x1c` 改送 `0x1c` 位元組（Crostini 等無 Ghostty 的機器不可用）；後者：`0x1c` legacy → tmux 直通 → opencode（2026-10-27 本機與 Crostini 皆實測有效）。兩者都收在 `cli.json` 的 `service.restart`；`ctrl+space`／`ctrl+\`` 不可用 |
@@ -287,7 +287,7 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
    正解是：opencode 綁**實體 `ctrl+\`**（`0x1c`，legacy 直通），再讓終端把其他順手的 chord
    改送**同一個位元組** —— `ctrl+shift+backquote=text:\x1c`（Zig string literal）。
    這比「改寫成另一顆具名鍵」（曾試 `CSI 1;5H`＝Ctrl+Home）更穩：不必猜 app 端怎麼命名。
-   位元組層細節與隔離測試法請參閱指標 → `mem:global/tmux/ctrl-tab-and-extended-keys`。
+   位元組層細節與隔離測試法 → opencode-config 的 `playbooks/gotchas.md` 的 `## tmux` 分節。
 
 **為何 Ghostty 設定檔納入本 repo**（2026-10-12）：
 ①該檔 3.7 KB、當日被改動多次，卻**完全不在任何 git repo**（真檔），備份只在 `/tmp`；
@@ -394,7 +394,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **同一個渲染器也服務 telescope 的圖片預覽**：`_G.media_files()`（`nvim.d/my/telescope.lua`）用 `chafa` 當 termopen previewer，因此 `telescope-media-files.nvim`（內含 ueberzug wrapper）已不需要。
 
-### 5.7 pane 的環境變數：非互動 shell 與 direnv 的兩個坑
+### 5.7 pane 的環境變數：非互動 shell 與 direnv 的三個坑
 
 **症狀**：pane 內工具少了 `COMPOSE_PROJECT_NAME`／`COMPOSE_FILE`，`docker compose`／`reboot-dev` 打到別的 stack（或看起來正常、其實打到目錄名 default）。
 
@@ -408,7 +408,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **根因 3 — 裸 `source` 只加不減**：`cd` 離開後上一個 repo 的 `COMPOSE_*` 仍在，這正是打錯 stack 的成因。interactive shell 交給 direnv hook（`~/.zshrc`），它會 `unset` 不屬於當前目錄的變數；非互動 pane 沒有這個好處，只能選「明確覆寫」的 `.envrc`。
 
-**現值**：`bin/open-project` 只開一個停在 repo 路徑的 shell（不啟編輯器、不載 env）；env 由該 shell 的 direnv hook 負責。`bin/toggle-opencode` 在 spawn 時自己載（direnv 優先、裸 source 退回）；`bin/toggle-nvim` 用裸 `source`（本 repo 的 `.envrc` 實測為純 shell，可通）。
+**現值**：`bin/open-project` 只開一個停在 repo 路徑的 shell（不啟編輯器、不載 env）；env 由該 shell 的 direnv hook 負責。`bin/toggle-opencode` spawn 時先載 `~/.config/opencode/.env`（`ENV_FILE`），再處理 repo 的 `.envrc`（direnv 優先、輸出非空才 eval，否則裸 source）；`bin/toggle-nvim` 在**目標 repo** 目錄裸 `source .envrc 2>/dev/null`（只對純 shell 的 `.envrc` 有效；本 repo 本身沒有 `.envrc`）。
 
 **分割比例取決於「誰先佔滿視窗」**：nvim 全螢幕後切 60% → 40:60；opencode 全螢幕後切 **40%** → 40:60。要兩個順序一致，左側工具就必須是 40%（35% 會使後按的那序變成 35:65）。
 
@@ -502,7 +502,7 @@ Got notification message from PID 344033, but reception only permitted for main 
 ```
 
 症狀是啟動卡 90 秒後 `Result: timeout`、`Failed to start`，而畫面上的視窗同時被帶走。
-處置：在 `app-com.mitchellh.ghostty.service.d/` 放 `[Service]` `NotifyAccess=all`（腳本已自動安裝）。
+處置：在 drop-in 目錄（本機 `/usr/local/share/systemd/user/app-com.mitchellh.ghostty.service.d/`）放 `[Service]` `NotifyAccess=all`（腳本已自動安裝；`systemctl --user cat` 可見）。
 
 **③ terminfo 必須存在，而且不能放 `/usr/local`**：Ghostty 對子行程設 `TERM=xterm-ghostty`，
 但 `infocmp -D` 顯示 ncurses 只搜 `/usr/share/terminfo`、`/etc/terminfo`（外加 `~/.terminfo`）。
