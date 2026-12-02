@@ -48,7 +48,7 @@
 ### 環境假設
 
 - tmux **3.8**（source build，`/usr/local/bin/tmux`）；nvim **v0.12.6**（appimage）。
-- node 以 `node -v` 實測為準（本機 2026-10-27：**v24.22.1**，nvm 管理，`process.release.lts` = `Krypton`；nvm 內另有 20.20.2／24.16.0）；門檻是 `puppeteer` 25 要求 **≥ 22.12**，三者皆過；`install.sh` 安裝時就用 `sort -V` 比對，低於門檻直接中止，不留到執行期才炸。
+- node 以 `node -v` 實測為準（本機 2026-10-27：**v24.22.1**，nvm 管理，`process.release.lts` = `Krypton`；nvm 內另有 20.20.2／24.16.0）；門檻是 `puppeteer` 26 要求 **≥ 22.12**，三者皆過；`install.sh` 安裝時就用 `sort -V` 比對，低於門檻直接中止，不留到執行期才炸。
 - shell `/usr/bin/zsh`（`tmux show-options -gv default-shell` 亦為此）。
 - **主機 `drake-achk`**（`systemd-detect-virt` = `none`，非容器）：`~/.tmux.conf`、`~/.config/nvim/*`、`~/.config/ghostty/config.ghostty` 皆 symlink 進本 repo。
 - **`ghostty` 已安裝並生效**（**1.4.0**，`/usr/local/bin/ghostty` → AppImage，由 `bin/ghostty-appimage` 管理）：apt 在 noble 上永遠到不了 1.4（GTK 4.18 門檻，見 `GOTCHAS.md` §6）。`ghostty +list-keybinds` 可見 repo 的覆寫（`ctrl+shift+l=csi:108;6u` 等）。

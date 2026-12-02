@@ -73,7 +73,7 @@ Environment
 
   nodejs 24 (>= 22.12 for puppeteer), eslint
     nvm is the expected manager (install any line >= 22.12; this machine: v24.22.1)
-    puppeteer 25 requires node >= 22.12 — node 20 is not enough
+    puppeteer 26 requires node >= 22.12 — node 20 is not enough
     on a system without nvm:
       sudo apt remove nodejs libnode-dev libnode72
       curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
@@ -157,6 +157,8 @@ Optional for various LSP servers
 
   node packages (puppeteer → pug preview + nvim-uid screenshots, svg-term-cli → recordings)
     npm install     # once, in this folder
+    npm 11 may skip puppeteer's postinstall until you approve it (install-scripts):
+      npx puppeteer browsers install chrome   # fetches the pinned Chrome explicitly
 
   dependency for previewing font files (ttf, otf) — bin/fontpreview needs: xdotool sxiv convert fzf
     sudo apt-get install sxiv imagemagick xdotool

@@ -372,15 +372,18 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **若哪天真的要 rock**：`hererocks.py -j 2.1 -r latest <dir>`（只 pin major.minor）；並注意 `stdpath('cache')` 由 `XDG_CACHE_HOME` 決定，本機是 `~/.cache/AppImage-Cache`（不是 `~/.cache/nvim`）。
 
-### 5.6 `nvim-uid`：ueberzug 已死 → chafa；puppeteer 25 → Node ≥ 22.12
+### 5.6 `nvim-uid`：ueberzug 已死 → chafa；puppeteer 26 → Node ≥ 22.12
 
 **功用**：FIFO 收 `url <...>` → puppeteer 截圖到 `~/.nvim-uid/web.png` → 畫進當前 pane。FIFO 路徑 `/tmp/nvim-uid-<COMPOSE_PROJECT_NAME>.sock`。
 
-**三個升級障礙**（都是「換環境才炸」型）：
+**四個升級障礙**（都是「換環境才炸」型）：
 
 1. **`ueberzug` 在 Python 3.12 已死**（RuntimeError，專案停止維護）→ 改 `chafa`：ANSI 區塊、不需 tmux passthrough、且 `tmux capture-pane` 可客觀驗證輸出。
-2. **puppeteer 25 要求 Node ≥ 22.12** → 用 nvm 安裝一條滿足門檻的線（本機現值 `node -v` = v24.22.1，LTS `Krypton`；另有 20.20.2／24.16.0）。nvm 的全局套件是 per-version：切換前先 `npm ls -g --depth=0` 確認沒有要重裝的。
-3. **Ubuntu 24.04 AppArmor 限制 unprivileged userns** → Chrome 起不來（`zygote_host_impl_linux.cc: No usable sandbox`）→ launch 加 `args: ['--no-sandbox']`。**只指向自家 dev server**：無沙箱渲染任意網頁等於開後門。
+2. **puppeteer 26 要求 Node ≥ 22.12** → 用 nvm 安裝一條滿足門檻的線（本機現值 `node -v` = v24.22.1，LTS `Krypton`；另有 20.20.2／24.16.0）。nvm 的全局套件是 per-version：切換前先 `npm ls -g --depth=0` 確認沒有要重裝的。
+3. **npm 11 的 install-scripts 審核會讓 puppeteer 的 postinstall 不跑**（2026-12-02 實測 npm 11.19.1）：`npm install` 回 0，但只留一行 `install-scripts … not yet covered by allowScripts` → Chrome 沒下載，`nvim-uid` 到 `launch()` 才說找不到瀏覽器。補救是 `npx puppeteer browsers install chrome`（或 `npm install-scripts approve puppeteer` 後重裝）。驗證不看 `npm install` 有沒有報錯，要看 `npx puppeteer browsers list` 有沒有對應版本。
+4. **Ubuntu 24.04 AppArmor 限制 unprivileged userns** → Chrome 起不來（`zygote_host_impl_linux.cc: No usable sandbox`）→ launch 加 `args: ['--no-sandbox']`。**只指向自家 dev server**：無沙箱渲染任意網頁等於開後門。
+
+**現值（2026-12-02）**：`puppeteer` 26.0.0 對應 Chrome 158.0.8127.91；`node bin/nvim-uid file:///tmp/…html` 回 0，產出 `~/.nvim-uid/web.png`（1536×1152，`file` 判為 PNG）。
 
 **兩個實作陷阱**：
 

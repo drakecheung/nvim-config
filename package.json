@@ -4,7 +4,7 @@
   "description": "nvim-uid",
   "license": "MIT",
   "dependencies": {
-    "puppeteer": "^25.16.0",
+    "puppeteer": "^26.0.0",
     "svg-term-cli": "^2.1.1"
   }
 }

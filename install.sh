@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
 # NOTE: node is required by package.json (puppeteer, svg-term-cli)
-# puppeteer 25 requires node >= 22.12 — compared here so an old node stops at install time.
+# puppeteer 26 requires node >= 22.12 — compared here so an old node stops at install time.
 node_ver=$(node -v 2>/dev/null | sed 's/^v//')
 if [ -z "$node_ver" ] || [ "$(printf '22.12\n%s\n' "$node_ver" | sort -V | head -n1)" != "22.12" ]; then
-  echo "需要 node >= 22.12（puppeteer 25），現值 ${node_ver:-未安裝}"
+  echo "需要 node >= 22.12（puppeteer 26），現值 ${node_ver:-未安裝}"
   exit 1
 fi
 
