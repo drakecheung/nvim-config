@@ -42,7 +42,7 @@
 - **repo 只放共享結構與可直接用的預設**：色盤、字型、字級、主機路徑等「依主機而異」的值走 overlay，不改 tracked 檔。
 - **overlay 在 repo 之外**（所以調偏好不會弄髒 git）：tmux `~/.tmux.local.conf`、nvim `~/.config/nvim/local.lua`；ghostty 的載入線尚未建立 —— `config-file` 已於本機實測（Ghostty **1.4.0**）：**會展開 `~`**，且**指向不存在的檔案時靜默略過**（`rc=0`、無訊息），故補線時要用 `ghostty +list-keybinds` 驗覆寫是否真的出現。
 - **載入線必須在檔尾**：tmux 是 `run-shell` 內 `source-file -q "$HOME/…"`（`source-file` 本身不展開 `~`／`$HOME`，見 `GOTCHAS.md` §3.3），nvim 是 `vimrc.lua` 末尾的 `dofile`。
-- **收工前跑 `bin/config-audit`**（唯讀）：外來絕對路徑、載入順序、overlay 能否載入、耦合值是否一致。
+- **收工前跑 `bin/config-audit`**（唯讀）：外來絕對路徑、載入順序、overlay 能否載入、耦合值是否一致、`install.sh` 有沒有退回「存在才做」的守衛。
 - **配色是一組**：ghostty palette／tmux theme 色階／nvim colorscheme／fzf 色必須一起改；只改一處會得到「半套主題」且**不會報錯**。
 
 ### 環境假設

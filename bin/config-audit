@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # config-audit — 唯讀檢查「repo 共享 / 主機專屬」的界線是否還守著（不改任何檔案）。
 #
-# 檢查四項：
+# 檢查六項：
 #   1 無主機專屬絕對路徑：設定與腳本內不得出現別台機器的 /home/<user>/…
 #   2 overlay 載入行必須在檔尾：tmux 的 run-shell、nvim 的 dofile 都在解析後才跑，順序決定誰贏
 #   3 overlay 若存在，必須載得起來：tmux 用拋棄式 server、nvim 用 headless 啟動實測
 #   4 跨檔耦合值一致：tmux popup 底色 ↔ bin/open-project 的 fzf 底色（拆散會「半套主題」且不報錯）
+#   5 install.sh 不得用「目錄存在才連結」的守衛（新機靜默跳過）
+#   6 install.sh 的 tmux 重載必須先問 server 在不在（否則失敗仍印成功）
 #
 # 用法：bin/config-audit        # 全部結果
 #       bin/config-audit -q     # 只印失敗項
@@ -98,6 +100,27 @@ elif [ "${popup_bg,,}" = "${fzf_bg,,}" ]; then
   ok "4 popup 底色 = fzf 底色（$popup_bg）"
 else
   bad "4 popup 底色 $popup_bg ≠ bin/open-project 的 fzf bg $fzf_bg"
+fi
+
+# ---- 5 install.sh 不得用「存在才做」的目錄守衛 --------------------------------
+guard=$(grep -nE '^[[:space:]]*\[ -d [^]]+\][[:space:]]*&&[[:space:]]*ln -s' install.sh || true)
+if [ -z "$guard" ]; then
+  ok "5 install.sh 沒有「目錄存在才連結」的守衛（不存在時會先 mkdir -p）"
+else
+  bad "5 install.sh 用了『存在才連結』的守衛（新機會靜默跳過，也不會報錯）："
+  printf '%s\n' "$guard" | sed 's/^/         /'
+fi
+
+# ---- 6 tmux 重載必須有 server 守衛 --------------------------------------------
+tm_if=$(grep -nE '^[[:space:]]*if tmux info' install.sh | head -1 | cut -d: -f1)
+tm_src=$(grep -nE '^[[:space:]]*tmux source-file' install.sh | head -1 | cut -d: -f1)
+tm_top=$(grep -nE '^tmux source-file' install.sh | head -1 | cut -d: -f1)
+if [ -n "$tm_top" ]; then
+  bad "6 install.sh 的 tmux source-file 在頂層執行（沒有 server 時失敗，卻可能照印成功）"
+elif [ -n "$tm_src" ] && [ -n "$tm_if" ] && [ "$tm_src" -gt "$tm_if" ]; then
+  ok "6 install.sh 的 tmux 重載包在 tmux info 的條件裡"
+else
+  bad "6 install.sh 找不到受 guard 保護的 tmux 重載（預期 if tmux info 之後才 source-file）"
 fi
 
 echo ""

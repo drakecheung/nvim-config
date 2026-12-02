@@ -26,7 +26,7 @@
 4. **重啟 nvim**，確認零 startup error
 5. **改了 tmux binding 就重載 tmux** → §3.3
 6. **跑 `bin/deps-audit`**（唯讀）：確認 plugin 未落後（標 `needs fetch` 者要先 `git fetch` 才能判定）、config `require` 的模組全部解析成功、npm 安裝樹與 `package-lock.json` 一致
-7. **跑 `bin/config-audit`**（唯讀）：確認沒有絕對家目錄路徑、overlay 載入線仍在檔尾、overlay 載得起來
+7. **跑 `bin/config-audit`**（唯讀）：確認沒有絕對家目錄路徑、overlay 載入線仍在檔尾、overlay 載得起來、`install.sh` 沒有「存在才做」的目錄守衛、tmux 重載有 server 守衛
 
 ## 2. nvim 0.12 遷移
 
@@ -109,6 +109,13 @@ vim.api.nvim_create_autocmd("FileType", {           -- ③ 高亮 ＋ indent 自
 - `nvim --headless -c 'lua …'` 把多行腳本塞進一行會被**截斷**：迴圈跑 0 次，卻照樣印出「0 失敗」。多步驟驗證要寫成檔案再 `-c 'luafile /tmp/x.lua'`。
 - `nvim --headless -l script.lua` **不載入使用者 config**（實測 `number`／`expandtab` 皆 `false`）→ filetype 偵測、`FileType` autocmd、treesitter 接線全部不生效。需要 config 的驗證一律用 `-c 'luafile …'`。
 - 強制 `set filetype=<lang>` 會製造**假陽性**：對 nvim 不會自動偵測的語言（`.glimmer`、`.re`）硬設 filetype，會踩到上游 Vim 的 `syntax/glimmer.vim: E121: Undefined variable: b:current_syntax`，或空 buffer parse 拋 `languagetree.lua: attempt to index field '_parent' (a nil value)`。實際檔案（`ft` 為空、沒有 parser 被觸發）並無這些症狀 → 不要為了這兩個語言去改設定。
+
+**第四個陷阱：plugin 先更新 queries，`TSUpdate` 卻判定「不用重建」（2026-12-02 實測）**
+
+- 現場：`nvim-treesitter` 快轉 15 個 commit 後，`faust` 的 `highlights.scm` 用到新的 node type `unary_number`；開該檔得到 `Query error … Invalid node type "unary_number"`。同一次掃描的其餘 311 個 parser 全數通過。
+- 為何 `:TSUpdate` 沒修：它比對 `site/parser-info/<lang>.revision`，該語言的上游 revision 沒變 → 直接跳過、不重建 `.so`；但 query 是 plugin 帶的，已經先變了。
+- 修法：`rm site/parser/faust.so site/parser-info/faust.revision`，再 `:TSInstall faust`（headless 用 `-c 'TSInstall faust' -c 'sleep 30'` 等它下載編譯）。
+- 掃描法：逐個 parser 做 `pcall(vim.treesitter.query.get, lang, 'highlights'/'indents')`；**只有 pcall 失敗算壞**，回 nil 但 `query.get_files` 為空是「該語言沒有 query」，屬正常。⚠️ `vim.fn.globpath(dir, '*.so', false, true)` 會被 `'wildignore'` 過濾成 0 筆 —— 第 3 個參數要傳 `true`（`nosuf`）才數得到 312 個 parser；「0 個 parser、0 個失敗」是假通過。
 
 **`html_tags` 沒有 parser 是正常的**：它在 `parsers.lua` 只有 `readme_note = 'queries required by html, astro, vue, svelte'`、沒有 `install_info` —— 是純 query 套件（給 html／astro／vue／svelte `; inherits: html_tags` 用），本來就沒有 grammar。判準：`queries/<lang>/` 存在但 `site/parser/<lang>.so` 不存在 ≠ 壞掉。
 
@@ -456,7 +463,23 @@ o.undodir = state_tmp
 
 **行動**：目錄不存在時先 `mkdir -p` 再連結並印一行說明；tmux 載入包進 `tmux info >/dev/null 2>&1` 的條件，沒有 server 時改印「啟動後再跑」的提示。**不要把「存在才做」的守衛加回來** —— 它會把「沒做」偽裝成「成功」，而且沒有任何錯誤訊息。
 
-**驗法**：以臨時 `HOME`（`~/.config/ghostty` 不存在）跑一次，確認目錄被建立且 `readlink -f` 指回 repo 的 `ghostty.conf`；把 `TMUX_TMPDIR` 指向「存在但沒有 server」的目錄跑第二次，確認印出提示而非 `Reload tmux done`。
+**驗法**：以臨時 `HOME`（`~/.config/ghostty` 不存在）跑一次，確認目錄被建立且 `readlink -f` 指回 repo 的 `ghostty.conf`；把 `TMUX_TMPDIR` 指向「存在但沒有 server」的目錄跑第二次，確認印出提示而非 `Reload tmux done`。回歸防護：`bin/config-audit` 的第 5、6 項會擋住這兩種寫法回來。
+
+### 5.11 `install.sh` 的 pynvim 門檻驗錯了對象（python 升版後整台安裝被擋）
+
+**症狀**：`:checkhealth provider` 報 `Command error … pynvim-python`（套件留在舊 Python 的 site-packages，console script 的 shebang 卻指向新 Python）；若有人把 pynvim 當硬門檻，`./install.sh` 會在這種機器上直接中止。
+
+**根因（三層，缺一不可）**：
+
+1. `pip3 list` 問的是 `pip3` 背後的解譯器 —— 本機是系統 Python **3.14**，而 pynvim 在 `~/.local/lib/python3.12/site-packages`（升版前的使用者站點），兩邊不是同一個 Python。
+2. `~/.local/bin/pynvim-python` 是 pip 產生的 console script，shebang 寫死 `/usr/bin/python3`；python 升到 3.14 後它 import pynvim 必定失敗，而 nvim 探測 provider 時會先試這支。
+3. 本 repo 的設定**沒有使用 python provider**：`grep -rn 'python3_host_prog\|pynvim' vimrc.lua nvim.d` 零命中（唯一命中是 LSP 的 `documentFormattingProvider` 能力旗標，與 Python 無關）。把它當致命門檻本身就不合理。
+
+**行動**：檢查改成 `python3 -c 'import pynvim'`（問 nvim 真正會用的解譯器）並降為提示，不再中止安裝；失效的 console script 移出 `~/.local/bin`。要真的用 python plugin 時，另建 venv 並用 `g:python3_host_prog` 指過去 —— 那是主機專屬設定，住 `~/.config/nvim/local.lua` overlay，不進 repo。
+
+**現值（2026-12-02）**：系統 Python 3.14 受 PEP 668 保護（`pip install --user pynvim` 被拒），因此在 `~/.local/share/nvim/py3env` 建 venv 安裝 pynvim，`~/.config/nvim/local.lua` 設 `vim.g.python3_host_prog` 指到該 venv；`:checkhealth provider` 顯示 pynvim 0.6.0、零 ERROR。
+
+**判準**：沒有 pynvim 的機器上 `./install.sh` 仍能完成；`checkhealth provider` 只剩「未安裝」的 warning，不是 ERROR。
 
 ## 6. Ghostty 版本升級：noble 的 GTK 門檻與 AppImage 路線
 

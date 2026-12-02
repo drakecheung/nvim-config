@@ -15,11 +15,11 @@ else
   exit 1
 fi
 
-if pip3 list 2>/dev/null | grep -q pynvim; then
-  :  # pynvim found
-else
-  echo "expected pynvim, aborting..."
-  exit 1
+# pynvim is only needed by python remote plugins, and this config defines none.
+# `pip3` can also point at a different interpreter than nvim uses (here 3.14 vs
+# the 3.12 site-packages that hold pynvim), so this is a note, not a gate.
+if ! python3 -c 'import pynvim' >/dev/null 2>&1; then
+  echo "note: python3 has no pynvim — python remote plugins stay off (none are configured)"
 fi
 
 if tmux -V | grep -qE '[3-9]\.[5-9]'; then

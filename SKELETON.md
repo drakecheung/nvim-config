@@ -78,14 +78,14 @@
 
 | 路徑 | 用途 |
 |---|---|
-| `install.sh` | 安裝入口（symlink 設定檔；kitty／ghostty 目錄不存在時先 `mkdir -p` 再連結；node < 22.12 直接中止） |
+| `install.sh` | 安裝入口（symlink 設定檔；kitty／ghostty 目錄不存在時先 `mkdir -p` 再連結；node < 22.12 直接中止；pynvim 只提示不擋） |
 | `tmux.conf` | tmux 設定（鍵位、pane toggle、theme、popup 外觀） |
 | `ghostty.conf` | ghostty 設定（字型鏈、keybind，如 `ctrl+shift+l=csi:108;6u`） |
 | `kitty.conf` | kitty 設定（保留；kitty 未安裝） |
 | `vimrc.lua` | nvim 入口（含 deprecated API alias） |
 | `nvim.d/**` | nvim 設定（keymap、autocmd、plugin、LSP、telescope…） |
 | `bin/**` | 膠水腳本（pane toggle、project picker、fzf popup 包裝…） |
-| `bin/config-audit` | 唯讀稽核共享／主機專屬的界線（外來絕對路徑、overlay 載入順序與可載入性、耦合值） |
+| `bin/config-audit` | 唯讀稽核共享／主機專屬的界線（外來絕對路徑、overlay 載入順序與可載入性、耦合值、`install.sh` 的目錄守衛與 tmux 重載守衛） |
 | `bin/deps-audit` | 唯讀稽核外部相依（plugin 版本落後、config `require` 的模組解析、npm 漂移） |
 | `bin/ghostty-appimage` | 安裝／更新 Ghostty（下載 AppImage、SHA-1 對帳、寫入 `/usr/local`；`--check`、`--uninstall`） |
 | `README.ln` | 使用者向說明（鍵位表、環境安裝步驟） |
