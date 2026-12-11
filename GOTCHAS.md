@@ -341,10 +341,26 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 **本 repo 現值**（`bin/open-project`）：
 
 ```bash
-export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-right --prompt='❯  ' --pointer=${FZF_PTR:-🢖} --marker=✓ --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
+export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-right --prompt='❯  ' --pointer=${FZF_PTR:-🢖} --marker=✓ --print-query --expect=alt-enter,ctrl-n,ctrl-y --header='Enter 純shell │ Alt-Enter 開opencode │ Ctrl-n 新spark │ Ctrl-y 轉正' --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
 ```
 
 tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhite`；可覆寫通道 `FZF_PTR`（pointer）、`FZF_SELBG`（highlight 底）。
+
+### 單 pane 全螢幕 toggle：工具一退出，視窗跟著消失
+
+**遇到**：在只有一個 shell 的新視窗按 `Ctrl+o`（或 `Ctrl+n`），工具佔滿整個視窗；用完按 `Ctrl+c` 退出，**整個 tmux 視窗一起消失**，只能重開窗、cd、再開工具。
+
+**原因**：`pane_lib::toggle_pane` 對「只有一個 pane 且是 main shell」的視窗走全螢幕分支 —— 直接 `respawn-pane` 把那個 shell 換成工具，不是分割。工具結束等於唯一 pane 結束，tmux 沒有其他 pane 可留 → 視窗關閉。這是「全螢幕」的必然代價，不是 bug。
+
+**行動**：接受視窗可丟，改用可重建的入口 —— `bin/open-project --last --opencode`（綁 `Ctrl+Alt+o`）讀 `~/.open-project.mru` 重建視窗，`bin/opencode-spawn` 會帶 `-c` 接回該目錄上一個對話。想要「退出後視窗還在」就別用全螢幕：`Ctrl+s` → `Enter` 開純 shell，再按 `Ctrl+o`（此時會分割、視窗有兩格）。
+
+### 專案快取只能在既有檔案上原地補，不可新建單筆
+
+**遇到**：新增一個實驗專案後，`Ctrl+s` 清單只剩那一筆，其他專案全部不見，但沒有任何錯誤訊息。
+
+**原因**：`list-projects` 以「快取檔存在」當作「已掃描完整」的判斷；快取被 `tmux.conf` 的 `rm -f` 清掉後，若建立專案的腳本自己寫了一行進去，下一個讀取者會把那一行當成完整清單，不會重掃。
+
+**行動**：建立類腳本（`bin/spark`）只在 `~/.open-project.cache` **已存在**時原地補一行，否則什麼都不寫、留給下一次 `list-projects` 全量建置。驗證：`rm -f ~/.open-project.cache` → 建新專案 → 按 `Ctrl+s`，應看到完整清單而非單筆。
 
 ### pane pointer／icon 選字：三個判準
 
@@ -408,7 +424,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **根因 3 — 裸 `source` 只加不減**：`cd` 離開後上一個 repo 的 `COMPOSE_*` 仍在，這正是打錯 stack 的成因。interactive shell 交給 direnv hook（`~/.zshrc`），它會 `unset` 不屬於當前目錄的變數；非互動 pane 沒有這個好處，只能選「明確覆寫」的 `.envrc`。
 
-**現值**：`bin/open-project` 只開一個停在 repo 路徑的 shell（不啟編輯器、不載 env）；env 由該 shell 的 direnv hook 負責。`bin/toggle-opencode` spawn 時先載 `~/.config/opencode/.env`（`ENV_FILE`），再處理 repo 的 `.envrc`（direnv 優先、輸出非空才 eval，否則裸 source）；`bin/toggle-nvim` 在**目標 repo** 目錄裸 `source .envrc 2>/dev/null`（只對純 shell 的 `.envrc` 有效；本 repo 本身沒有 `.envrc`）。
+**現值**：`bin/open-project` 預設開一個停在 repo 路徑的純 shell（交給互動 shell 的 direnv hook）；選單按 `Alt+Enter`（或加 `--opencode`）則開全螢幕 opencode（經 `bin/opencode-spawn` 載入 `~/.config/opencode/.env` 與 `.envrc`，有既有對話才加 `-c` 避開新目錄 `"dummy"` 400 紅字）。`bin/toggle-opencode` 與 `bin/open-project --opencode` 共用 `bin/opencode-spawn`；`bin/toggle-nvim` 在**目標 repo** 目錄裸 `source .envrc 2>/dev/null`（只對純 shell 的 `.envrc` 有效；本 repo 本身沒有 `.envrc`）。
 
 **分割比例取決於「誰先佔滿視窗」**：nvim 全螢幕後切 60% → 40:60；opencode 全螢幕後切 **40%** → 40:60。要兩個順序一致，左側工具就必須是 40%（35% 會使後按的那序變成 35:65）。
 
@@ -417,7 +433,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 ```bash
 tmux -L probe -f /dev/null new-session -d -x 200 -y 50
 SOCK=$(tmux -L probe display -p '#{socket_path}')
-TMUX="$SOCK,0,0" bin/open-project nvim-config      # 開窗、停在 repo 路徑
+TMUX="$SOCK,0,0" bin/open-project nvim-config      # 開純 shell 窗、停在 repo 路徑
 TMUX="$SOCK,0,0" bin/toggle-nvim "@1"              # 單一 main pane → 全螢幕接管
 TMUX="$SOCK,0,0" bash -c 'source bin/tmux-panes.sh; pane_lib::toggle_pane opencode "sleep 60" 60% /tmp @1'
 tmux -L probe list-panes -t @1 -F '#{pane_left}|#{pane_width}'   # 期望 0|79 / 80|120

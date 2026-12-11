@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# list-projects — scan $HOME for git repos, annotate with project marker status
+# list-projects — scan $HOME for git repos and $SPARKS_DIR for early-stage sparks
 #
 # Output format:  type|relative_path
-#   project  = has project.vim.lua or .devbase/project.vim.lua
-#   clean    = plain git clone, no marker
+#   project     = has project.vim.lua or .devbase/project.vim.lua
+#   clean       = plain git repo outside $SPARKS_DIR
+#   incubating  = direct child of $SPARKS_DIR with .git
+#   idea        = direct child of $SPARKS_DIR without .git
 #
-# Cache: ~/.open-project.cache
+# Cache: ~/.open-project.cache (override via OPEN_PROJECT_CACHE for testing)
 
-cache="$HOME/.open-project.cache"
+cache="${OPEN_PROJECT_CACHE:-$HOME/.open-project.cache}"
+sparks_dir="${SPARKS_DIR:-$HOME/drake/sparks}"
+sparks_dir="${sparks_dir%/}"
 
 # Rebuild only if cache missing (refresh-projects deletes cache to force rebuild)
 if [[ -f "$cache" ]]; then
@@ -15,7 +19,7 @@ if [[ -f "$cache" ]]; then
   exit 0
 fi
 
-if [[ -n "$TMUX" ]]; then
+if [[ -n "${TMUX:-}" ]]; then
   tmux display-message "Scanning for repos ..."
 fi
 
@@ -51,22 +55,40 @@ else
   }
 fi
 
-scanner | while IFS= read -r gitdir; do
-  # Strip trailing /.git, /.git/, or //.git/ (handles fdfind trailing slash variations)
-  repo="${gitdir}"
-  repo="${repo%/.git}"
-  repo="${repo%/.git/}"
-  rel="${repo#$HOME/}"
+{
+  scanner | while IFS= read -r gitdir; do
+    # Strip trailing /.git, /.git/, or //.git/ (handles fdfind trailing slash variations)
+    repo="${gitdir}"
+    repo="${repo%/.git}"
+    repo="${repo%/.git/}"
 
-  if [[ -f "$repo/project.vim.lua" ]] || [[ -f "$repo/.devbase/project.vim.lua" ]]; then
-    echo "project|$rel"
-  else
-    echo "clean|$rel"
+    # Sparks are classified in the dedicated scan below (avoid duplicates).
+    if [[ "$repo" == "$sparks_dir" || "$repo" == "$sparks_dir/"* ]]; then
+      continue
+    fi
+
+    rel="${repo#$HOME/}"
+    if [[ -f "$repo/project.vim.lua" ]] || [[ -f "$repo/.devbase/project.vim.lua" ]]; then
+      echo "project|$rel"
+    else
+      echo "clean|$rel"
+    fi
+  done
+
+  if [[ -d "$sparks_dir" ]]; then
+    find "$sparks_dir" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2>/dev/null | while IFS= read -r sdir; do
+      rel="${sdir#$HOME/}"
+      if [[ -d "$sdir/.git" || -f "$sdir/.git" ]]; then
+        echo "incubating|$rel"
+      else
+        echo "idea|$rel"
+      fi
+    done
   fi
-done | sort -u > "$cache"
+} | sort -u > "$cache"
 
 count=$(wc -l < "$cache")
-if [[ -n "$TMUX" ]]; then
+if [[ -n "${TMUX:-}" ]]; then
   tmux display-message "Found $count repos"
 else
   echo "Found $count repos"

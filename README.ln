@@ -27,8 +27,9 @@ Key bindings
     Ctrl-/ Ctrl-_  = toggle db
     Ctrl-a         = toggle applogs
     Alt-g          = toggle focus
-    Ctrl-s         = open-project      (open a window at the repo path, no editor)
+    Ctrl-s         = open-project      (Enter: shell at repo path; Alt-Enter: fullscreen opencode)
     Ctrl-M-s       = refresh project list
+    Ctrl-M-o       = reopen last project (fullscreen opencode, resumes its last session)
     Alt-H / L      = move between windows
     Alt-J / K      = move between panes
     Ctrl-b R       = reload tmux config

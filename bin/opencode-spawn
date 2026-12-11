@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# opencode-spawn — single launcher for opencode in tmux panes and windows.
+#
+# 1. Loads API keys from ~/.config/opencode/.env (non-interactive tmux panes
+#    never source ~/.zshrc).
+# 2. Loads repo .envrc (direnv first when output is non-empty, plain source
+#    fallback).
+# 3. Passes `-c` only when this directory already has a session (`ses_*`),
+#    avoiding opencode 2.x's `"dummy"` sessionID 400 toast on fresh dirs.
+
+set -u
+
+if [[ -n "${1:-}" && -d "${1:-}" ]]; then
+  cd "$1" || exit 1
+fi
+
+[[ ":$PATH:" == *":$HOME/.opencode/bin:"* ]] || export PATH="$HOME/.opencode/bin:$PATH"
+
+ENV_FILE="$HOME/.config/opencode/.env"
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+fi
+
+if [[ -f .envrc ]]; then
+  _envrc_out=$(direnv export bash 2>/dev/null || true)
+  if [[ -n "$_envrc_out" ]]; then
+    eval "$_envrc_out"
+  else
+    # shellcheck disable=SC1091
+    . ./.envrc 2>/dev/null || true
+  fi
+fi
+
+if timeout 3 opencode session list 2>/dev/null | grep -q '^ses_'; then
+  exec opencode -c
+else
+  exec opencode
+fi

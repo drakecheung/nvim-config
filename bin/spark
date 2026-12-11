@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# spark — create (or reopen) an early-stage project under ~/drake/sparks
+#
+# Usage:
+#   spark [options] [name]
+#
+# Options:
+#   --git       Also initialize a local git repo (push.default=nothing, no remote)
+#   --opencode  Open fullscreen opencode directly (default: plain shell)
+#   --shell     Open a plain shell window (default)
+#   --no-open   Create directory + update cache only, print relative path
+#   -h, --help  Show usage
+#
+# Without [name], defaults to YYYYMMDD-HHMM.
+
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sparks_dir="${SPARKS_DIR:-$HOME/drake/sparks}"
+sparks_dir="${sparks_dir%/}"
+cache="${OPEN_PROJECT_CACHE:-$HOME/.open-project.cache}"
+
+want_git=0
+want_opencode=0
+no_open=0
+name=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --git)      want_git=1; shift ;;
+    --opencode) want_opencode=1; shift ;;
+    --shell)    want_opencode=0; shift ;;
+    --no-open)  no_open=1; shift ;;
+    -h|--help)
+      sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    --) shift; break ;;
+    -*)
+      echo "[FAIL] unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      if [[ -z "$name" ]]; then
+        name="$1"
+      else
+        name="${name}-${1}"
+      fi
+      shift
+      ;;
+  esac
+done
+
+# Trim whitespace and normalize spaces to hyphens
+name="$(printf '%s' "$name" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/[[:space:]]\+/-/g')"
+if [[ -z "$name" ]]; then
+  name="$(date +%Y%m%d-%H%M)"
+fi
+
+if [[ "$name" == *"/"* || "$name" == *".."* || "$name" == .* ]]; then
+  echo "[FAIL] invalid spark name: $name" >&2
+  exit 2
+fi
+
+target="$sparks_dir/$name"
+is_new=0
+if [[ ! -d "$target" ]]; then
+  mkdir -p "$target"
+  is_new=1
+fi
+
+if [[ "$is_new" -eq 1 && ! -f "$target/README.md" ]]; then
+  printf '# %s\n\n實驗中（%s）。\n' "$name" "$(date +%Y-%m-%d)" > "$target/README.md"
+fi
+
+if [[ "$want_git" -eq 1 && ! -d "$target/.git" ]]; then
+  git -C "$target" init -b main >/dev/null
+  git -C "$target" config push.default nothing
+fi
+
+rel="${target#$HOME/}"
+kind="idea"
+if [[ -d "$target/.git" || -f "$target/.git" ]]; then
+  kind="incubating"
+fi
+
+# Update cache in-place ONLY when cache already exists (never create a 1-line partial cache).
+if [[ -f "$cache" ]]; then
+  tmp="$(mktemp "${TMPDIR:-/tmp}/open-project-cache.XXXXXX")"
+  grep -Fv "|$rel" "$cache" > "$tmp" || true
+  printf '%s|%s\n' "$kind" "$rel" >> "$tmp"
+  sort -u "$tmp" > "$cache"
+  rm -f "$tmp"
+fi
+
+if [[ "$no_open" -eq 1 ]]; then
+  printf '%s\n' "$rel"
+  exit 0
+fi
+
+if [[ -n "${TMUX:-}" ]]; then
+  if [[ "$want_opencode" -eq 1 ]]; then
+    exec "$DIR/open-project" --opencode "$rel"
+  else
+    exec "$DIR/open-project" --shell "$rel"
+  fi
+fi
+
+echo "Spark ready: $target"
+cd "$target"
+if [[ "$want_opencode" -eq 1 ]]; then
+  exec "$DIR/opencode-spawn" "$target"
+else
+  exec "${SHELL:-/bin/zsh}"
+fi

@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# promote-project — graduate a spark from ~/drake/sparks/<slug> to a formal repo
+#
+# Usage:
+#   promote-project [path-or-slug]
+#
+# Interactive flow:
+#   1. Validates the source is a direct child of $SPARKS_DIR with no remote and
+#      (if already committed) a clean working tree.
+#   2. Asks destination: ~/drake/<slug>, ~/drake/work/<slug>, ~/appcara/<slug>
+#      (extra confirmation, never auto-adds remote), or a custom parent dir.
+#   3. Moves directory, runs `git init -b main` if needed, unsets spark-only
+#      `push.default=nothing`, optionally creates initial commit and adds remote
+#      (never auto-pushes).
+#   4. Updates ~/.open-project.cache, ~/.open-project.mru, and focus registry.
+
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sparks_dir="${SPARKS_DIR:-$HOME/drake/sparks}"
+sparks_dir="${sparks_dir%/}"
+cache="${OPEN_PROJECT_CACHE:-$HOME/.open-project.cache}"
+mru="${OPEN_PROJECT_MRU:-$HOME/.open-project.mru}"
+focus_reg="${FOCUS_REGISTRY:-$HOME/.config/opencode/focus/registry.yaml}"
+
+pause_if_popup() {
+  if [[ -n "${TMUX:-}" && -t 0 ]]; then
+    echo ""
+    read -rp "按 Enter 繼續..." _
+  fi
+}
+
+fail() {
+  echo "[FAIL] $*" >&2
+  pause_if_popup
+  exit 1
+}
+
+# ── 1. Resolve source spark ─────────────────────────────────────────
+arg="${1:-}"
+if [[ -z "$arg" ]]; then
+  src="$PWD"
+elif [[ -d "$arg" ]]; then
+  src="$arg"
+elif [[ -d "$sparks_dir/$arg" ]]; then
+  src="$sparks_dir/$arg"
+else
+  fail "找不到實驗專案：$arg"
+fi
+
+src="$(cd "$src" && pwd -P)"
+sparks_real="$(cd "$sparks_dir" 2>/dev/null && pwd -P || printf '%s' "$sparks_dir")"
+slug="$(basename "$src")"
+
+if [[ "$(dirname "$src")" != "$sparks_real" ]]; then
+  fail "來源必須是 $sparks_real 的直接子目錄（目前：$src）"
+fi
+
+# ── 2. Pre-flight safety checks ─────────────────────────────────────
+if [[ -d "$src/.git" ]]; then
+  remotes="$(git -C "$src" remote 2>/dev/null || true)"
+  if [[ -n "$remotes" ]]; then
+    fail "此目錄已有 git remote（$remotes），不屬於未轉正的 spark"
+  fi
+  if git -C "$src" rev-parse --verify HEAD >/dev/null 2>&1; then
+    if [[ -n "$(git -C "$src" status --porcelain 2>/dev/null)" ]]; then
+      fail "工作區有未提交改動，請先整理或 commit 再轉正"
+    fi
+  fi
+fi
+
+echo "══════════════════════════════════════════════════"
+echo "  轉正實驗專案：$slug"
+echo "  來源路徑：    $src"
+echo "══════════════════════════════════════════════════"
+echo ""
+
+# Warn if any tmux pane currently sits inside $src
+if [[ -n "${TMUX:-}" ]]; then
+  active_panes=$(tmux list-panes -a -F '#{session_name}:#{window_name}.#{pane_index} #{pane_current_path}' 2>/dev/null \
+    | awk -v p="$src" '$2 == p || index($2, p "/") == 1 { print "  - " $1 " (" $2 ")" }' || true)
+  if [[ -n "$active_panes" ]]; then
+    echo "⚠️  目前有 tmux pane 停在這個目錄："
+    printf '%s\n' "$active_panes"
+    echo "   搬移後那些 pane 仍停在舊節點，建議搬完後改用新開的視窗。"
+    echo ""
+  fi
+fi
+
+# ── 3. Interactive destination picker ───────────────────────────────
+echo "選擇轉正目的地："
+echo "  1) $HOME/drake/$slug        （個人專案，預設）"
+echo "  2) $HOME/drake/work/$slug   （工作相關，非團隊庫）"
+echo "  3) $HOME/appcara/$slug      （團隊庫 — 只搬路徑，不自動接 remote）"
+echo "  4) 自訂父目錄（自行輸入）"
+echo "  q) 取消"
+echo ""
+read -rp "選擇 [1]: " choice
+choice="${choice:-1}"
+
+is_appcara=0
+case "$choice" in
+  1) dest_parent="$HOME/drake" ;;
+  2) dest_parent="$HOME/drake/work" ;;
+  3) dest_parent="$HOME/appcara"; is_appcara=1 ;;
+  4)
+    read -rp "輸入目標父目錄（支援 ~）： " custom_parent
+    custom_parent="${custom_parent/#\~/$HOME}"
+    custom_parent="${custom_parent%/}"
+    [[ -n "$custom_parent" ]] || fail "未輸入父目錄"
+    dest_parent="$custom_parent"
+    ;;
+  q|Q)
+    echo "已取消。"
+    exit 0
+    ;;
+  *)
+    fail "無效選項：$choice"
+    ;;
+esac
+
+dest="$dest_parent/$slug"
+if [[ -e "$dest" ]]; then
+  fail "目標路徑已存在：$dest"
+fi
+
+if [[ "$is_appcara" -eq 1 ]]; then
+  echo ""
+  echo "⚠️  $dest 位於 Appcara 團隊庫目錄。"
+  echo "   本工具只搬移路徑、絕不自動新增 remote 或 push。"
+  read -rp "確認搬移到 $dest？[y/N]: " confirm_app
+  if [[ ! "$confirm_app" =~ ^[yY]$ ]]; then
+    echo "已取消。"
+    exit 0
+  fi
+fi
+
+# ── 4. Move & initialize git ────────────────────────────────────────
+mkdir -p "$dest_parent"
+mv "$src" "$dest"
+echo ""
+echo "✓ 已搬移：$dest"
+
+if [[ ! -d "$dest/.git" ]]; then
+  git -C "$dest" init -b main >/dev/null
+  echo "✓ 已初始化 git（預設分支 main）"
+fi
+
+# Remove spark's local push guard once graduated
+if [[ "$(git -C "$dest" config --local --get push.default 2>/dev/null || true)" == "nothing" ]]; then
+  git -C "$dest" config --local --unset push.default
+  echo "✓ 已解除實驗期的 push.default=nothing 限制"
+fi
+
+if ! git -C "$dest" rev-parse --verify HEAD >/dev/null 2>&1; then
+  echo ""
+  echo "目前目錄檔案："
+  git -C "$dest" status -s
+  echo ""
+  read -rp "是否建立首次 commit（chore: initial commit）？[Y/n]: " do_commit
+  do_commit="${do_commit:-Y}"
+  if [[ "$do_commit" =~ ^[yY]$ ]]; then
+    git -C "$dest" add -A
+    if git -C "$dest" commit -m "chore: initial commit" >/dev/null; then
+      echo "✓ 已建立首次 commit"
+    else
+      echo "⚠️  首次 commit 未完成（請確認 git user.name／user.email 後自行 commit）"
+    fi
+  fi
+fi
+
+echo ""
+read -rp "現在要設定 origin remote 嗎？（留空跳過，貼上 URL 才設定）： " remote_url
+remote_url="$(printf '%s' "$remote_url" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+if [[ -n "$remote_url" ]]; then
+  git -C "$dest" remote add origin "$remote_url"
+  echo "✓ 已設定 origin：$remote_url"
+  echo "  （未自動 push；確認無誤後請自行執行 git push -u origin main）"
+else
+  echo "  略過設定 remote（稍後可自行 git remote add origin <url>）。"
+fi
+
+# ── 5. Sync cache, MRU, and focus registry ──────────────────────────
+src_rel="${src#$HOME/}"
+dest_rel="${dest#$HOME/}"
+new_kind="clean"
+if [[ -f "$dest/project.vim.lua" || -f "$dest/.devbase/project.vim.lua" ]]; then
+  new_kind="project"
+fi
+
+if [[ -f "$cache" ]]; then
+  tmp="$(mktemp "${TMPDIR:-/tmp}/open-project-cache.XXXXXX")"
+  grep -Fv "|$src_rel" "$cache" | grep -Fv "|$dest_rel" > "$tmp" || true
+  printf '%s|%s\n' "$new_kind" "$dest_rel" >> "$tmp"
+  sort -u "$tmp" > "$cache"
+  rm -f "$tmp"
+  echo "✓ 已更新專案快取（$new_kind|$dest_rel）"
+fi
+
+if [[ -f "$mru" ]]; then
+  tmp="$(mktemp "${TMPDIR:-/tmp}/open-project-mru.XXXXXX")"
+  awk -v old="$src_rel" -v nw="$dest_rel" '
+    $0 == old { $0 = nw }
+    !seen[$0]++ { print }
+  ' "$mru" > "$tmp"
+  mv "$tmp" "$mru"
+fi
+
+if [[ -f "$focus_reg" ]] && grep -Fq "$src" "$focus_reg"; then
+  python3 - "$focus_reg" "$src" "$dest" <<'PY'
+import sys
+reg, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(reg, encoding="utf-8").read()
+open(reg, "w", encoding="utf-8").write(text.replace(old, new))
+PY
+  echo "✓ 已同步更新 focus registry 路徑"
+fi
+
+echo ""
+echo "🎉 轉正完成：$dest"
+pause_if_popup
+
+if [[ -n "${TMUX:-}" ]]; then
+  # Open at the new path (if an old window with same basename exists, keep user's
+  # current panes untouched and create a fresh window only when absent).
+  "$DIR/open-project" "$dest_rel" || true
+fi
