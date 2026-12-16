@@ -112,11 +112,13 @@ if [[ -z "$input" ]]; then
         if (k == "project")    return "🏠"
         return "📦"
       }
-      ARGIND == 1 {
+      # 用 NR == FNR 判斷第一個輸入檔（cache），不用 gawk 專屬的 ARGIND：
+      # Debian 預設 awk 是 mawk，沒有 ARGIND → 整個清單會是空的
+      NR == FNR {
         if ($2 != "") kind[$2] = $1
         next
       }
-      ARGIND == 2 {
+      {
         if ($0 in kind && !seen[$0]++) {
           printf "%s  %s\n", icon(kind[$0]), $0
         }
