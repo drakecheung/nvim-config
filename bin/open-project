@@ -153,7 +153,7 @@ if [[ -z "$input" ]]; then
   #   opts=$(printf "%q " "$@") + 未加引號展開 重建參數，含 `#`（hex 色）或空白的參數會殘留反斜線，
   #   fzf 判定非法色值後立刻退出 → popup 一閃即關。走 env 時腳本是以
   #   `export FZF_DEFAULT_OPTS=<quoted>` 寫進 argsf 再被 bash 重新解析，反斜線會正確還原。
-  export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-right --prompt='❯  ' --pointer=${FZF_PTR:-🢖} --marker=✓ --print-query --expect=alt-enter,ctrl-n,ctrl-y --header='Enter 純shell │ Alt-Enter 開opencode │ Ctrl-n 新spark │ Ctrl-y 轉正' --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
+  export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-right --prompt='❯  ' --pointer=${FZF_PTR:-🢖} --marker=✓ --print-query --expect=alt-enter,ctrl-n,ctrl-y --header='Alt-Enter 開opencode │ Ctrl-n 新spark │ Ctrl-y 轉正' --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
 
   fzf_rc=0
   picked=$(printf '%s\n' "$display" | "$DIR/fzf-tmux-popup" -p -w 68 -h 55%) || fzf_rc=$?
@@ -168,11 +168,24 @@ if [[ -z "$input" ]]; then
   selection="${fzf_lines[2]:-}"
 
   if [[ "$key" == "ctrl-n" ]]; then
-    if [[ -n "$query" ]]; then
-      exec "$DIR/spark" "$query"
+    if [[ -n "${TMUX:-}" ]]; then
+      new_name_rc=0
+      new_name_picked=$(printf '' | FZF_DEFAULT_OPTS="--border=rounded --border-label=' 新 spark ' --info=inline-right --prompt='名稱❯  ' --query=${query@Q} --print-query --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250" "$DIR/fzf-tmux-popup" -p -w 48 -h 22%) || new_name_rc=$?
+      if [[ "$new_name_rc" -eq 130 ]]; then
+        exit 0
+      fi
+      query="$(printf '%s\n' "$new_name_picked" | head -n1)"
+      [[ -n "$query" ]] || exit 0
     else
-      exec "$DIR/spark"
+      if [[ -n "$query" ]]; then
+        read -rp "新實驗名稱 [$query]: " entered || exit 0
+        query="${entered:-$query}"
+      else
+        read -rp "新實驗名稱: " query || exit 0
+      fi
+      [[ -n "$query" ]] || exit 0
     fi
+    exec "$DIR/spark" "$query"
   fi
 
   if [[ -z "$selection" ]]; then

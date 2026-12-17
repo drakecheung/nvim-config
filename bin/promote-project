@@ -4,10 +4,10 @@
 # Usage:
 #   promote-project [path-or-slug]
 #
-# Interactive flow:
+# Flow (fzf pickers inside the popup; plain read fallback when not a TTY):
 #   1. Validates the source is a direct child of $SPARKS_DIR with no remote and
 #      (if already committed) a clean working tree.
-#   2. Asks destination: ~/drake/<slug>, ~/drake/work/<slug>, ~/appcara/<slug>
+#   2. Destination picker: ~/drake/<slug>, ~/drake/work/<slug>, ~/appcara/<slug>
 #      (extra confirmation, never auto-adds remote), or a custom parent dir.
 #   3. Moves directory, runs `git init -b main` if needed, unsets spark-only
 #      `push.default=nothing`, optionally creates initial commit and adds remote
@@ -23,10 +23,80 @@ cache="${OPEN_PROJECT_CACHE:-$HOME/.open-project.cache}"
 mru="${OPEN_PROJECT_MRU:-$HOME/.open-project.mru}"
 focus_reg="${FOCUS_REGISTRY:-$HOME/.config/opencode/focus/registry.yaml}"
 
+FZF_COLOR="fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
+
+human_path() {
+  local p="$1"
+  printf '%s' "${p/#$HOME/~}"
+}
+
+use_fzf() {
+  command -v fzf >/dev/null 2>&1 || return 1
+  { : > /dev/tty; } 2>/dev/null || return 1
+  [[ -t 1 || -t 2 || -n "${TMUX:-}" ]]
+}
+
+# ui_pick <label> <header> <items-file> — items are "key<TAB>display" lines; prints key.
+ui_pick() {
+  local label="$1" header="$2" items_file="$3"
+  if use_fzf; then
+    local line
+    line=$(fzf --border=rounded "--border-label= $label " --info=inline-right \
+      "--prompt=❯  " "--pointer=${FZF_PTR:-🢖}" --marker=✓ --reverse \
+      --bind=ctrl-j:accept,alt-j:down,alt-k:up \
+      "--header=$header" --header-first "--color=$FZF_COLOR" \
+      --delimiter=$'\t' --with-nth=2 < "$items_file") || return 1
+    printf '%s\n' "${line%%$'\t'*}"
+    return 0
+  fi
+  local -a lines=()
+  local l
+  while IFS= read -r l; do
+    lines+=("$l")
+  done < "$items_file"
+  printf '\n%s\n%s\n\n' "$label" "$header" >&2
+  local i=0
+  for l in "${lines[@]}"; do
+    i=$((i + 1))
+    printf '%2d) %s\n' "$i" "${l#*$'\t'}" >&2
+  done
+  local choice
+  read -r choice || return 1
+  if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#lines[@]} )); then
+    printf '%s\n' "${lines[$((choice - 1))]%%$'\t'*}"
+    return 0
+  fi
+  return 1
+}
+
+# ui_text <label> <header> <initial> — prints entered text (empty allowed), returns 1 on Esc.
+ui_text() {
+  local label="$1" header="$2" initial="${3:-}"
+  if use_fzf; then
+    local out rc=0
+    out=$(printf '' | fzf --border=rounded "--border-label= $label " --info=inline-right \
+      "--prompt=❯  " "--pointer=${FZF_PTR:-🢖}" --print-query --query="$initial" \
+      --bind=ctrl-j:accept,alt-j:down,alt-k:up \
+      --reverse "--header=$header" --header-first "--color=$FZF_COLOR") || rc=$?
+    [[ "$rc" -eq 130 ]] && return 1
+    printf '%s\n' "$out" | head -n1
+    return 0
+  fi
+  printf '\n%s\n%s\n' "$label" "$header" >&2
+  local entered
+  if [[ -n "$initial" ]]; then
+    read -rp "❯ [$initial]: " entered || return 1
+    printf '%s\n' "${entered:-$initial}"
+  else
+    read -rp "❯ " entered || return 1
+    printf '%s\n' "$entered"
+  fi
+}
+
 pause_if_popup() {
   if [[ -n "${TMUX:-}" && -t 0 ]]; then
     echo ""
-    read -rp "按 Enter 繼續..." _
+    read -rp "按 Enter 關閉..." _
   fi
 }
 
@@ -69,34 +139,30 @@ if [[ -d "$src/.git" ]]; then
   fi
 fi
 
-echo "══════════════════════════════════════════════════"
-echo "  轉正實驗專案：$slug"
-echo "  來源路徑：    $src"
-echo "══════════════════════════════════════════════════"
-echo ""
-
-# Warn if any tmux pane currently sits inside $src
+# Active tmux panes sitting at the source (path changes underneath them)
+warn_line=""
 if [[ -n "${TMUX:-}" ]]; then
   active_panes=$(tmux list-panes -a -F '#{session_name}:#{window_name}.#{pane_index} #{pane_current_path}' 2>/dev/null \
-    | awk -v p="$src" '$2 == p || index($2, p "/") == 1 { print "  - " $1 " (" $2 ")" }' || true)
+    | awk -v p="$src" '$2 == p || index($2, p "/") == 1 { print $1 }' || true)
   if [[ -n "$active_panes" ]]; then
-    echo "⚠️  目前有 tmux pane 停在這個目錄："
-    printf '%s\n' "$active_panes"
-    echo "   搬移後那些 pane 仍停在舊節點，建議搬完後改用新開的視窗。"
-    echo ""
+    n_panes=$(printf '%s\n' "$active_panes" | wc -l | tr -d ' ')
+    first_pane=$(printf '%s\n' "$active_panes" | head -n1)
+    warn_line="⚠ 有 ${n_panes} 個 tmux pane 仍停在此目錄（${first_pane}）— 搬完請改開新視窗"
   fi
 fi
 
-# ── 3. Interactive destination picker ───────────────────────────────
-echo "選擇轉正目的地："
-echo "  1) $HOME/drake/$slug        （個人專案，預設）"
-echo "  2) $HOME/drake/work/$slug   （工作相關，非團隊庫）"
-echo "  3) $HOME/appcara/$slug      （團隊庫 — 只搬路徑，不自動接 remote）"
-echo "  4) 自訂父目錄（自行輸入）"
-echo "  q) 取消"
-echo ""
-read -rp "選擇 [1]: " choice
-choice="${choice:-1}"
+# ── 3. Destination picker ───────────────────────────────────────────
+dest_items() {
+  printf '1\t%-28s  %s\n' "$(human_path "$HOME/drake/$slug")" "個人專案（預設）"
+  printf '2\t%-28s  %s\n' "$(human_path "$HOME/drake/work/$slug")" "工作相關，非團隊庫"
+  printf '3\t%-28s  %s\n' "$(human_path "$HOME/appcara/$slug")" "團隊庫 — 只搬路徑，不接 remote"
+  printf '4\t%-28s  %s\n' "自訂父目錄…" "自行輸入路徑"
+}
+
+dest_header="轉正實驗專案：${slug}"$'\n'"來源：$(human_path "$src")"
+[[ -n "$warn_line" ]] && dest_header="${dest_header}"$'\n'"${warn_line}"
+
+choice=$(ui_pick "轉正專案" "$dest_header" <(dest_items)) || { echo "已取消。"; exit 0; }
 
 is_appcara=0
 case "$choice" in
@@ -104,19 +170,13 @@ case "$choice" in
   2) dest_parent="$HOME/drake/work" ;;
   3) dest_parent="$HOME/appcara"; is_appcara=1 ;;
   4)
-    read -rp "輸入目標父目錄（支援 ~）： " custom_parent
-    custom_parent="${custom_parent/#\~/$HOME}"
-    custom_parent="${custom_parent%/}"
-    [[ -n "$custom_parent" ]] || fail "未輸入父目錄"
-    dest_parent="$custom_parent"
+    custom=$(ui_text "自訂目的地" "輸入 ${slug} 的新父目錄（支援 ~）" "") || { echo "已取消。"; exit 0; }
+    custom="${custom/#\~/$HOME}"
+    custom="${custom%/}"
+    [[ -n "$custom" ]] || fail "未輸入父目錄"
+    dest_parent="$custom"
     ;;
-  q|Q)
-    echo "已取消。"
-    exit 0
-    ;;
-  *)
-    fail "無效選項：$choice"
-    ;;
+  *) fail "無效選項：$choice" ;;
 esac
 
 dest="$dest_parent/$slug"
@@ -125,11 +185,9 @@ if [[ -e "$dest" ]]; then
 fi
 
 if [[ "$is_appcara" -eq 1 ]]; then
-  echo ""
-  echo "⚠️  $dest 位於 Appcara 團隊庫目錄。"
-  echo "   本工具只搬移路徑、絕不自動新增 remote 或 push。"
-  read -rp "確認搬移到 $dest？[y/N]: " confirm_app
-  if [[ ! "$confirm_app" =~ ^[yY]$ ]]; then
+  app_header="⚠ 這是 Appcara 團隊庫目錄"$'\n'"本工具只搬移路徑，絕不自動新增 remote 或 push。"$'\n'"目標：$(human_path "$dest")"
+  ans=$(ui_pick "確認搬移" "$app_header" <(printf 'n\t不搬移（取消）\ny\t確認搬到 %s\n' "$(human_path "$dest")")) || ans="n"
+  if [[ "$ans" != "y" ]]; then
     echo "已取消。"
     exit 0
   fi
@@ -138,46 +196,43 @@ fi
 # ── 4. Move & initialize git ────────────────────────────────────────
 mkdir -p "$dest_parent"
 mv "$src" "$dest"
-echo ""
-echo "✓ 已搬移：$dest"
+
+result_lines=("已搬移：$(human_path "$dest")")
 
 if [[ ! -d "$dest/.git" ]]; then
   git -C "$dest" init -b main >/dev/null
-  echo "✓ 已初始化 git（預設分支 main）"
+  result_lines+=("已初始化 git（預設分支 main）")
 fi
 
 # Remove spark's local push guard once graduated
 if [[ "$(git -C "$dest" config --local --get push.default 2>/dev/null || true)" == "nothing" ]]; then
   git -C "$dest" config --local --unset push.default
-  echo "✓ 已解除實驗期的 push.default=nothing 限制"
+  result_lines+=("已解除實驗期的 push.default=nothing 限制")
 fi
 
 if ! git -C "$dest" rev-parse --verify HEAD >/dev/null 2>&1; then
-  echo ""
-  echo "目前目錄檔案："
-  git -C "$dest" status -s
-  echo ""
-  read -rp "是否建立首次 commit（chore: initial commit）？[Y/n]: " do_commit
-  do_commit="${do_commit:-Y}"
-  if [[ "$do_commit" =~ ^[yY]$ ]]; then
+  status_preview=$(git -C "$dest" status --short | head -n6)
+  [[ -z "$status_preview" ]] && status_preview="（沒有未追蹤檔案）"
+  commit_header="目錄內容："$'\n'"$status_preview"
+  do_commit=$(ui_pick "首次 commit" "$commit_header" <(printf 'y\t建立首次 commit（chore: initial commit）\nn\t先不 commit\n')) || do_commit="n"
+  if [[ "$do_commit" == "y" ]]; then
     git -C "$dest" add -A
     if git -C "$dest" commit -m "chore: initial commit" >/dev/null; then
-      echo "✓ 已建立首次 commit"
+      result_lines+=("已建立首次 commit")
     else
-      echo "⚠️  首次 commit 未完成（請確認 git user.name／user.email 後自行 commit）"
+      result_lines+=("⚠ 首次 commit 未完成（請確認 git user.name／user.email 後自行 commit）")
     fi
   fi
 fi
 
-echo ""
-read -rp "現在要設定 origin remote 嗎？（留空跳過，貼上 URL 才設定）： " remote_url
+remote_url=$(ui_text "Origin Remote" "設定 origin remote（留空跳過；不會自動 push）" "") || remote_url=""
 remote_url="$(printf '%s' "$remote_url" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 if [[ -n "$remote_url" ]]; then
   git -C "$dest" remote add origin "$remote_url"
-  echo "✓ 已設定 origin：$remote_url"
-  echo "  （未自動 push；確認無誤後請自行執行 git push -u origin main）"
+  result_lines+=("已設定 origin：$remote_url")
+  result_lines+=("（未自動 push；確認無誤後請自行執行 git push -u origin main）")
 else
-  echo "  略過設定 remote（稍後可自行 git remote add origin <url>）。"
+  result_lines+=("略過設定 remote（稍後可自行 git remote add origin <url>）")
 fi
 
 # ── 5. Sync cache, MRU, and focus registry ──────────────────────────
@@ -194,7 +249,7 @@ if [[ -f "$cache" ]]; then
   printf '%s|%s\n' "$new_kind" "$dest_rel" >> "$tmp"
   sort -u "$tmp" > "$cache"
   rm -f "$tmp"
-  echo "✓ 已更新專案快取（$new_kind|$dest_rel）"
+  result_lines+=("已更新專案快取（$new_kind|$dest_rel）")
 fi
 
 if [[ -f "$mru" ]]; then
@@ -213,15 +268,18 @@ reg, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open(reg, encoding="utf-8").read()
 open(reg, "w", encoding="utf-8").write(text.replace(old, new))
 PY
-  echo "✓ 已同步更新 focus registry 路徑"
+  result_lines+=("已同步更新 focus registry 路徑")
 fi
 
+# ── 6. Result summary ───────────────────────────────────────────────
 echo ""
-echo "🎉 轉正完成：$dest"
+echo "🎉 轉正完成：$(human_path "$dest")"
+echo ""
+for line in "${result_lines[@]}"; do
+  printf '  %s\n' "$line"
+done
 pause_if_popup
 
 if [[ -n "${TMUX:-}" ]]; then
-  # Open at the new path (if an old window with same basename exists, keep user's
-  # current panes untouched and create a fresh window only when absent).
   "$DIR/open-project" "$dest_rel" || true
 fi

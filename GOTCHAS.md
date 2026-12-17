@@ -341,7 +341,7 @@ opencode     收到 0x0C → 命中內建 session_new    → 開普通新 sessio
 **本 repo 現值**（`bin/open-project`）：
 
 ```bash
-export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-right --prompt='❯  ' --pointer=${FZF_PTR:-🢖} --marker=✓ --print-query --expect=alt-enter,ctrl-n,ctrl-y --header='Enter 純shell │ Alt-Enter 開opencode │ Ctrl-n 新spark │ Ctrl-y 轉正' --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
+export FZF_DEFAULT_OPTS="--border=rounded --border-label=Projects --info=inline-right --prompt='❯  ' --pointer=${FZF_PTR:-🢖} --marker=✓ --print-query --expect=alt-enter,ctrl-n,ctrl-y --header='Alt-Enter 開opencode │ Ctrl-n 新spark │ Ctrl-y 轉正' --color=fg:252,bg:#114b52,hl:114,fg+:255,bg+:${FZF_SELBG:-#1f1a1a},hl+:114,info:244,prompt:114,pointer:114,marker:114,spinner:114,header:244,border:#2b7d88,label:250"
 ```
 
 tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhite`；可覆寫通道 `FZF_PTR`（pointer）、`FZF_SELBG`（highlight 底）。
