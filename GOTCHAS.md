@@ -352,7 +352,7 @@ tmux 端配合：`popup-border-lines none` + `popup-style bg=#114b52,fg=themewhi
 
 **原因**：`pane_lib::toggle_pane` 對「只有一個 pane 且是 main shell」的視窗走全螢幕分支 —— 直接 `respawn-pane` 把那個 shell 換成工具，不是分割。工具結束等於唯一 pane 結束，tmux 沒有其他 pane 可留 → 視窗關閉。這是「全螢幕」的必然代價，不是 bug。
 
-**行動**：接受視窗可丟，改用可重建的入口 —— `bin/open-project --last --opencode`（綁 `Ctrl+Alt+o`）讀 `~/.open-project.mru` 重建視窗，`bin/opencode-spawn` 會帶 `-c` 接回該目錄上一個對話。想要「退出後視窗還在」就別用全螢幕：`Ctrl+s` → `Enter` 開純 shell，再按 `Ctrl+o`（此時會分割、視窗有兩格）。
+**行動**：接受視窗可丟，改用可重建的入口 —— `bin/open-project --last --opencode`（綁 `Ctrl+Alt+o`）讀 `~/.open-project.mru` 重建視窗，`bin/opencode-spawn` 會帶 `-c` 接回該目錄上一個對話。想要「退出後視窗還在」就別從單一 shell 直接開全螢幕：`Ctrl+s` → `Enter` 開純 shell 後，先按 `Ctrl+n` 讓 nvim 接管（全螢幕），再按 `Ctrl+o` 才會分割成兩格（實測 40:60）；直接在單一 shell 上按 `Ctrl+o` 仍是全螢幕，退出時視窗照樣關閉。
 
 ### 專案快取只能在既有檔案上原地補，不可新建單筆
 
