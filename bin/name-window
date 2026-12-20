@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# name-window <window_id> — 新視窗的命名 hook 助手。
+#
+# after-new-window 觸發當下，pane 可能還沒完成初始化，
+# #{pane_current_path} 會是空字串 → 舊 hook 直接把視窗改名成空字串，
+# 之後 open-project 的 `select-window -t "=名稱"` 找不到視窗而回傳 1。
+#
+# 這裡等 pane 的路徑就緒且連續兩次量到相同值，才改名；
+# 且只處理還是預設名稱（zsh）的視窗，已有明確名稱（-n）的不動。
+set -u
+
+win="${1:-}"
+[ -n "$win" ] || exit 0
+
+name=$(tmux display-message -t "$win" -p '#{window_name}' 2>/dev/null) || exit 0
+[ "$name" = "zsh" ] || exit 0
+
+prev=""
+stable=0
+for _ in $(seq 1 40); do
+  p=$(tmux display-message -t "$win" -p '#{pane_current_path}' 2>/dev/null) || p=""
+  if [ -n "$p" ] && [ "$p" = "$prev" ]; then
+    stable=$((stable + 1))
+  else
+    stable=0
+  fi
+  prev="$p"
+  if [ "$stable" -ge 2 ]; then
+    tmux rename-window -t "$win" "$(basename "$p")"
+    exit 0
+  fi
+  sleep 0.05
+done
+exit 0
